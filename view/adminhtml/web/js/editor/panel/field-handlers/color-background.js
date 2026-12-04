@@ -6,8 +6,9 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/utils/core/gradient-utils',
     'text!Swissup_BreezeThemeEditor/template/editor/panel/partials/palette-grid.html',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
-    'Swissup_BreezeThemeEditor/js/editor/constants'
-], function ($, _, BaseHandler, PaletteManager, GradientUtils, paletteGridTemplate, Logger, Constants) {
+    'Swissup_BreezeThemeEditor/js/editor/constants',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
+], function ($, _, BaseHandler, PaletteManager, GradientUtils, paletteGridTemplate, Logger, Constants, PreviewBridge) {
     'use strict';
 
     var log = Logger.for('panel/field-handlers/color-background');
@@ -177,23 +178,14 @@ define([
          */
         _attachIframeClickListener: function () {
             var self = this;
-            var $iframe = $(Constants.SELECTORS.IFRAME);
-            if (!$iframe.length) {
-                return;
-            }
-            var iframe = $iframe[0];
-            var doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
 
-            if (!doc || doc.readyState !== 'complete') {
-                $iframe.off('load.bte-cbg-iframe').on('load.bte-cbg-iframe', function () {
-                    self._attachIframeClickListener();
-                });
-                return;
+            if (!this._onPreviewClick) {
+                this._onPreviewClick = function () {
+                    self._closeAllPopups();
+                };
             }
-
-            $(doc).off('click.bte-cbg-popup').on('click.bte-cbg-popup', function () {
-                self._closeAllPopups();
-            });
+            PreviewBridge.off('docClick', this._onPreviewClick);
+            PreviewBridge.on('docClick', this._onPreviewClick);
         },
 
         _activateTab: function ($popup, tab) {
@@ -643,15 +635,8 @@ define([
                 $(this).removeData('cbg-instance');
             });
 
-            // Detach the preview-iframe click listener.
-            var $iframe = $(Constants.SELECTORS.IFRAME);
-            if ($iframe.length) {
-                var iframe = $iframe[0];
-                var doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
-                if (doc) {
-                    $(doc).off('click.bte-cbg-popup');
-                }
-                $iframe.off('load.bte-cbg-iframe');
+            if (this._onPreviewClick) {
+                PreviewBridge.off('docClick', this._onPreviewClick);
             }
         },
 

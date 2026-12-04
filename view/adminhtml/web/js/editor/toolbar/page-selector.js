@@ -201,7 +201,6 @@ define([
 
             // Get iframe element
             var $iframe = $(this.options.iframeSelector);
-            var iframe = $iframe[0];
             
             // Build new URL with current params
             var newUrl = this._buildPageUrlWithParams(pageData.url);
@@ -214,14 +213,7 @@ define([
             var themeId = scopeManager.getThemeId(this.options.themeId);
             cookieManager.setNavigationCookies(storeCode, themeId);
             
-            // Navigate iframe directly via contentWindow for better UX
-            try {
-                iframe.contentWindow.location.href = newUrl;
-            } catch (e) {
-                // Fallback to iframe.src if contentWindow access fails
-                log.warn('Cannot set iframe contentWindow.location, using src attribute');
-                $iframe.attr('src', newUrl);
-            }
+            $iframe.attr('src', this._buildIframeSrc($iframe.attr('src'), pageData.url));
 
             // Update UI
             this._render();
@@ -235,6 +227,28 @@ define([
             log.info('Saved page ID to localStorage: ' + pageId);
             
             log.info('Page switched to: ' + pageData.label);
+        },
+
+        /**
+         * Go through the admin iframe action rather than straight to the storefront:
+         * the action signs the preview token the storefront agent needs, which a
+         * storefront URL built here would not carry.
+         *
+         * @param {String} currentSrc - current admin iframe action URL
+         * @param {String} pageUrl - storefront page URL
+         * @returns {String}
+         */
+        _buildIframeSrc: function(currentSrc, pageUrl) {
+            var path;
+
+            try {
+                var url = new URL(pageUrl, window.location.origin);
+                path = url.pathname + url.search;
+            } catch (e) {
+                path = '/';
+            }
+
+            return currentSrc.replace(/\/url\/[^\/]+\//, '/url/' + urlBuilder.encodePathParam(path) + '/');
         },
 
         /**

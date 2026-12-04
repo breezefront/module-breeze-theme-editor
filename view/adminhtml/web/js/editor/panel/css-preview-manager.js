@@ -1,7 +1,7 @@
 define([
     'jquery',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/color-utils',
-    'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
     'Swissup_BreezeThemeEditor/js/editor/css-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
@@ -9,15 +9,15 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/panel/palette-manager',
     'Swissup_BreezeThemeEditor/js/editor/constants',
     'Swissup_BreezeThemeEditor/js/editor/utils/bsync'
-], function ($, ColorUtils, IframeHelper, CssManager, StorageHelper, Logger, FontPaletteManager, PaletteManager, Constants, Bsync) {
+], function ($, ColorUtils, PreviewBridge, CssManager, StorageHelper, Logger, FontPaletteManager, PaletteManager, Constants, Bsync) {
     'use strict';
 
     var log = Logger.for('panel/css-preview-manager');
 
     var changes = {};
     var rawCssBlocks = {};  // id → raw CSS string for 'code' fields without property
-    var $styleElement = null;
-    var iframeDocument = null;
+    var LIVE_PREVIEW_STYLE_ID = 'bte-live-preview';
+    var active = false;
 
     /**
      * Tracks which palette vars were injected for each field var.
@@ -60,19 +60,8 @@ define([
                 var resolved = false;
 
                 function tryInit() {
-                    // Only query IframeHelper when iframeDocument hasn't been
-                    // provided already (e.g. via the bte:cssManagerReady payload).
-                    if (!iframeDocument) {
-                        iframeDocument = IframeHelper.getDocument();
-                    }
-
-                    // Wait until the frontend page is loaded.
-                    // #bte-theme-css-variables is injected by the Breeze theme in <head>
-                    // and is absent on the admin redirect page — we use it as a
-                    // reliable "frontend is ready" signal (same check as css-manager).
-                    if (!iframeDocument ||
-                            !$(iframeDocument).find('#bte-theme-css-variables').length) {
-                        return; // not ready yet — will be retried on the next signal
+                    if (!PreviewBridge.isReady()) {
+                        return;
                     }
 
                     // Prevent double-initialization if both signals fire simultaneously.
@@ -100,13 +89,7 @@ define([
                 // PRIMARY: css-manager fires this after it guarantees #bte-theme-css-variables
                 // is in the DOM — covers the case where iframe 'load' already fired before
                 // css-manager finished its retry loop (or created a placeholder at retry 20).
-                $(document).on('bte:cssManagerReady.bte-preview-init', function(e, data) {
-                    // Use the iframeDocument passed by css-manager to avoid a re-query race.
-                    if (data && data.iframeDocument) {
-                        iframeDocument = data.iframeDocument;
-                    }
-                    tryInit();
-                });
+                $(document).on('bte:cssManagerReady.bte-preview-init', tryInit);
 
                 // SECONDARY: iframe 'load' handles navigations that happen after the initial
                 // boot cycle (user browses to a different page inside the iframe preview).
@@ -123,7 +106,7 @@ define([
          * @returns {Boolean}
          */
         isActive: function() {
-            return iframeDocument !== null;
+            return active;
         },
         
         /**
@@ -234,53 +217,10 @@ define([
          * Insert in correct order: published → draft → publication → LIVE PREVIEW (highest priority)
          */
         _createStyleElement: function() {
-            if (!iframeDocument) {
-                return;
-            }
-
-            var $prevStyle = $(iframeDocument).find('#bte-live-preview');
-            if ($prevStyle.length) {
-                $prevStyle.remove();
-            }
-
-            $styleElement = $('<style>', {
-                id: 'bte-live-preview',
-                type: 'text/css',
-                media: 'all'
-            });
-
-            // Insert in correct order (live-preview має найвищий пріоритет)
-            var $publicationStyle = $(iframeDocument).find('#bte-publication-css');
-            var $draftStyle = $(iframeDocument).find('#bte-theme-css-variables-draft');
-            var $publishedStyle = $(iframeDocument).find('#bte-theme-css-variables');
-
-            if ($publicationStyle && $publicationStyle.length) {
-                // Insert after publication (if viewing old version)
-                $publicationStyle.after($styleElement);
-                log.debug('Live preview <style> inserted after #bte-publication-css');
-            } else if ($draftStyle && $draftStyle.length) {
-                // Insert after draft (normal case)
-                $draftStyle.after($styleElement);
-                log.debug('Live preview <style> inserted after #bte-theme-css-variables-draft');
-            } else if ($publishedStyle && $publishedStyle.length) {
-                // Insert after published (fallback)
-                $publishedStyle.after($styleElement);
-                log.debug('Live preview <style> inserted after #bte-theme-css-variables');
-            } else {
-                // Last resort: append to body
-                var $body = $(iframeDocument).find('body');
-                if (!$body.length && iframeDocument.body) {
-                    $body = $(iframeDocument.body);
-                }
-
-                if ($body.length) {
-                    $body.append($styleElement);
-                    log.warn('Fallback: Live preview <style> appended to end of <body>');
-                } else {
-                    log.error('Cannot find insertion point for live preview styles!');
-                    return;
-                }
-            }
+            // Removed first so the agent re-inserts it last in the cascade.
+            PreviewBridge.send('style.remove', { id: LIVE_PREVIEW_STYLE_ID });
+            PreviewBridge.send('style.upsert', { id: LIVE_PREVIEW_STYLE_ID, css: ':root {}', enabled: true });
+            active = true;
         },
 
         /**
@@ -299,7 +239,7 @@ define([
                 return false;
             }
 
-            if (!iframeDocument || !$styleElement) {
+            if (!active) {
                 return false;
             }
             var formattedValue = this._formatValue(value, fieldType, fieldData);
@@ -365,19 +305,12 @@ define([
          * @param {String} url - Stylesheet URL (e.g. a Google Fonts URL)
          */
         loadFont: function(url) {
-            if (!url || !iframeDocument) {
+            if (!url || !active) {
                 return;
             }
-            // Derive a stable id from the URL so we never inject the same sheet twice
-            var linkId = 'bte-font-' + url.replace(/[^a-zA-Z0-9]/g, '-');
-            if (iframeDocument.getElementById(linkId)) {
-                return;
-            }
-            var link = iframeDocument.createElement('link');
-            link.id    = linkId;
-            link.rel   = 'stylesheet';
-            link.href  = url;
-            iframeDocument.head.appendChild(link);
+
+            // Stable id from the URL so the same sheet is never injected twice
+            PreviewBridge.send('font.load', { slug: url.replace(/[^a-zA-Z0-9]/g, '-'), url: url });
             log.debug('Font stylesheet injected into preview: ' + url);
         },
 
@@ -543,25 +476,13 @@ define([
             return value.replace(/\/\*/g, '/ *').replace(/\*\//g, '* /');
         },
 
-        /**
-         * Get current CSS variable value from iframe
-         */
-        getVariable: function(varName) {
-            if (!iframeDocument) {
-                return null;
-            }
-            var value = getComputedStyle(iframeDocument.documentElement)
-                .getPropertyValue(varName)
-                .trim();
-            return value || null;
-        },
 
         /**
          * Update styles in iframe, grouped by CSS selector
          */
         _updateStyles: function() {
-            if (!$styleElement) {
-                log.error('$styleElement is null!');
+            if (!active) {
+                log.error('Live preview style is not created yet');
                 return;
             }
 
@@ -612,7 +533,7 @@ define([
                 css = (css ? css + '\n' : '') + rawParts.join('\n');
             }
 
-            $styleElement.text(css || ':root {}');
+            PreviewBridge.send('style.upsert', { id: LIVE_PREVIEW_STYLE_ID, css: css || ':root {}', ifExists: true });
 
             // Save to localStorage
             this._saveToLocalStorage();
@@ -902,8 +823,8 @@ define([
             changes = {};
             rawCssBlocks = {};
             _fieldPaletteVars = {};
-            if ($styleElement) {
-                $styleElement.text(':root {}');
+            if (active) {
+                PreviewBridge.send('style.upsert', { id: LIVE_PREVIEW_STYLE_ID, css: ':root {}', ifExists: true });
             }
             
             // Clear localStorage
@@ -1008,13 +929,6 @@ define([
          * Called by device-frame (frontend) or manually (admin) when iframe loads new page
          */
         recreateLivePreviewStyle: function() {
-            // Update iframe reference
-            iframeDocument = IframeHelper.getDocument();
-            if (!iframeDocument) {
-                log.warn('Cannot recreate live preview: iframe not initialized');
-                return false;
-            }
-
             // Re-create style element
             this._createStyleElement();
 
@@ -1031,12 +945,11 @@ define([
          * Destroy preview manager
          */
         destroy: function() {
-            if ($styleElement) {
-                $styleElement.remove();
-                $styleElement = null;
+            if (active) {
+                PreviewBridge.send('style.remove', { id: LIVE_PREVIEW_STYLE_ID });
             }
+            active = false;
             changes = {};
-            iframeDocument = null;
             log.info('CSS Preview Manager destroyed');
         }
     };
