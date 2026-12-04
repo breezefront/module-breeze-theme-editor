@@ -5,4 +5,8 @@
         <observer name="bte_add_preview_agent_handle"
                   instance="Swissup\BreezeThemeEditor\Observer\AddPreviewAgentHandle"/>
     </event>
+    <event name="controller_action_predispatch">
+        <observer name="bte_disable_block_cache_for_preview"
+                  instance="Swissup\BreezeThemeEditor\Observer\DisableBlockCacheForPreview"/>
+    </event>
 </config>

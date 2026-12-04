@@ -12,9 +12,11 @@ use Swissup\BreezeThemeEditor\Model\Data\ScopeFactory;
 use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
 use Swissup\BreezeThemeEditor\Model\Provider\StatusProvider;
+use Swissup\BreezeThemeEditor\Model\Service\ValidationService;
 use Swissup\BreezeThemeEditor\Model\Service\ValueInheritanceResolver;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 use Swissup\BreezeThemeEditor\Api\View\Helper\BreezeThemeEditorInterface;
+use Swissup\BreezeThemeEditor\Model\Utility\CssSafety;
 use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
 
 /**
@@ -37,6 +39,16 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
      */
     private array $cache = [];
 
+    /**
+     * @var array<string, string>|null
+     */
+    private ?array $previewOverrides = null;
+
+    /**
+     * @var bool
+     */
+    private bool $previewOverridesResolved = false;
+
     public const PREVIEW_PARAM = 'bte_php_preview';
 
     public function __construct(
@@ -48,7 +60,8 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
         private StatusProvider $statusProvider,
         private AgentContext $agentContext,
         private RequestInterface $request,
-        private ResponseInterface $response
+        private ResponseInterface $response,
+        private ValidationService $validationService
     ) {}
 
     /**
@@ -102,6 +115,21 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
      */
     private function getPreviewOverrides(): ?array
     {
+        if (!$this->previewOverridesResolved) {
+            $this->previewOverrides = $this->readPreviewOverrides();
+            $this->previewOverridesResolved = true;
+        }
+
+        return $this->previewOverrides;
+    }
+
+    /**
+     * Decode and validate the preview param; null when this is not an authorised preview frame.
+     *
+     * @return array<string, string>|null
+     */
+    private function readPreviewOverrides(): ?array
+    {
         if (!$this->agentContext->isActive() || !$this->isFramedRequest()) {
             return null;
         }
@@ -116,7 +144,40 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
             return null;
         }
 
-        return array_map('strval', array_filter($overrides, 'is_scalar'));
+        return $this->filterValidOverrides($overrides);
+    }
+
+    /**
+     * Keep only values a save would accept: an existing field, its type rules, no markup.
+     *
+     * @param array $overrides
+     * @return array<string, string>
+     */
+    private function filterValidOverrides(array $overrides): array
+    {
+        try {
+            $themeId = $this->themeResolver->getThemeIdByStoreId((int)$this->storeManager->getStore()->getId());
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $valid = [];
+        foreach ($overrides as $path => $value) {
+            if (!is_string($path) || !is_scalar($value)) {
+                continue;
+            }
+            [$sectionCode, $fieldCode] = $this->parsePath($path);
+            $value = (string)$value;
+            if ($sectionCode === ''
+                || CssSafety::containsMarkup($value)
+                || $this->validationService->validateValue($themeId, $sectionCode, $fieldCode, $value) !== null
+            ) {
+                continue;
+            }
+            $valid[$path] = $value;
+        }
+
+        return $valid;
     }
 
     /**

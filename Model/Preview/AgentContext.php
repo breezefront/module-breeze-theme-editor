@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Swissup\BreezeThemeEditor\Model\Preview;
 
 use Magento\Framework\App\RequestInterface;
+use Magento\Framework\Authorization\Policy\Acl as AclPolicy;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\User\Model\UserFactory;
 
@@ -15,6 +16,7 @@ use Magento\User\Model\UserFactory;
 class AgentContext implements ArgumentInterface
 {
     public const PARAM_TOKEN = 'bte_preview_token';
+    public const REQUIRED_RESOURCE = 'Swissup_BreezeThemeEditor::editor';
 
     private ?array $resolved = null;
     private bool $isResolved = false;
@@ -22,7 +24,8 @@ class AgentContext implements ArgumentInterface
     public function __construct(
         private readonly RequestInterface $request,
         private readonly AgentToken $agentToken,
-        private readonly UserFactory $userFactory
+        private readonly UserFactory $userFactory,
+        private readonly AclPolicy $aclPolicy
     ) {
     }
 
@@ -81,7 +84,9 @@ class AgentContext implements ArgumentInterface
     {
         try {
             $user = $this->userFactory->create()->load($userId);
-            return (int)$user->getId() === $userId && (bool)$user->getIsActive();
+            return (int)$user->getId() === $userId
+                && (bool)$user->getIsActive()
+                && $this->aclPolicy->isAllowed((string)$user->getAclRole(), self::REQUIRED_RESOURCE);
         } catch (\Throwable $e) {
             return false;
         }
