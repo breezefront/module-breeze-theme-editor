@@ -25,7 +25,7 @@ Visual theme customization tool for Magento 2 Breeze themes with live preview, d
 - **Theme Inheritance** - Extend parent theme configurations
 - **Multi-Store Support** - Different settings per store view
 - **Version Control** - Publication history with rollback
-- **Secure Access** - Token-based authentication (3-hour sessions)
+- **Admin-Only Access** - Runs inside Magento Admin, guarded by ACL roles
 
 ## 🚀 Quick Start for Theme Developers
 
@@ -280,15 +280,28 @@ If `format` is not specified, the Theme Editor automatically detects the format 
    - Go to: **Stores > Configuration > Swissup > Breeze Theme Editor**
    - Select **Yes** and save
 
-2. **Access Theme Editor:**
-   - Click **"Open Frontend in Theme Editor Mode"** button in admin config
-   - Or use URL: `https://your-store.com/?breeze_theme_editor_access_token=YOUR_TOKEN`
-   - Access token is valid for 3 hours
+2. **Open Theme Editor:**
+   - Go to: **Swissup > Breeze > Theme Editor** in the admin menu
+   - The storefront opens in a preview frame next to the settings panel
+   - Pick the store view in the toolbar scope selector
 
 3. **Make Changes:**
-   - Panel appears on the right side
+   - Panel appears on the left side
    - Edit values with live preview
    - Click **Save Draft** or **Publish**
+
+### Store Views on Their Own Domain
+
+Store views served from a different domain than Magento Admin (for example,
+admin on `admin.example.com` and a store view on `brand.example.com`) are
+supported. The preview runs on the store view's own domain and the editor
+talks to it through a small agent script — see
+[docs/features/cross-domain-preview.md](docs/features/cross-domain-preview.md).
+
+The storefront relaxes Magento's own `X-Frame-Options` for authorised preview
+requests only. If your web server, CDN or WAF adds `X-Frame-Options` or a
+`Content-Security-Policy: frame-ancestors` header itself, allow the admin
+origin to frame the storefront, or the preview frame stays blank.
 
 ## 🔐 Sites Behind HTTP Basic Auth
 
