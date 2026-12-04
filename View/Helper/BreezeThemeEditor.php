@@ -4,12 +4,13 @@ declare(strict_types=1);
 namespace Swissup\BreezeThemeEditor\View\Helper;
 
 use Magento\Framework\App\Response\Http as HttpResponse;
+use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Swissup\BreezeThemeEditor\Model\Data\ScopeFactory;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
 use Swissup\BreezeThemeEditor\Model\Provider\StatusProvider;
-use Swissup\BreezeThemeEditor\Model\Service\PreviewToken;
 use Swissup\BreezeThemeEditor\Model\Service\ValueInheritanceResolver;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 use Swissup\BreezeThemeEditor\Api\View\Helper\BreezeThemeEditorInterface;
@@ -35,6 +36,8 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
      */
     private array $cache = [];
 
+    public const PREVIEW_PARAM = 'bte_php_preview';
+
     public function __construct(
         private StoreManagerInterface $storeManager,
         private ThemeResolver $themeResolver,
@@ -42,7 +45,8 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
         private ValueInheritanceResolver $valueInheritanceResolver,
         private ConfigProvider $configProvider,
         private StatusProvider $statusProvider,
-        private PreviewToken $previewToken,
+        private AgentContext $agentContext,
+        private RequestInterface $request,
         private ResponseInterface $response
     ) {}
 
@@ -54,7 +58,7 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
      * Returns null if the setting does not exist at all.
      *
      * During live preview (editor iframe requests), the `bte_php_preview`
-     * cookie written by PhpPreviewManager.js takes precedence so that
+     * query parameter written by PhpPreviewManager.js takes precedence so that
      * PHP-only settings are reflected immediately without a publish.
      *
      * @param string $path  'section_code/setting_code'
@@ -65,10 +69,10 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
             return $this->cache[$path];
         }
 
-        // Live-preview override: JS writes pending values into this cookie so
+        // Live-preview override: JS puts pending values into the preview URL so
         // that PHP renders the updated value on iframe reload (no publish needed).
-        // Only honoured together with a signed token issued to an admin who opened
-        // the editor; the response is then kept out of the full page cache.
+        // Only honoured on an authorised preview request (signed agent token);
+        // the response is then kept out of the full page cache.
         $overrides = $this->getPreviewOverrides();
         if ($overrides !== null && array_key_exists($path, $overrides)) {
             $override = (string) $overrides[$path];
@@ -92,13 +96,16 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
      */
     private function getPreviewOverrides(): ?array
     {
-        $previewCookie = $_COOKIE['bte_php_preview'] ?? null;
-        $token = $_COOKIE[PreviewToken::COOKIE_NAME] ?? null;
-        if (!is_string($previewCookie) || !is_string($token) || !$this->previewToken->isValid($token)) {
+        if (!$this->agentContext->isActive()) {
             return null;
         }
 
-        $overrides = json_decode(urldecode($previewCookie), true);
+        $raw = $this->request->getParam(self::PREVIEW_PARAM);
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        $overrides = json_decode($raw, true);
 
         return is_array($overrides) ? $overrides : null;
     }

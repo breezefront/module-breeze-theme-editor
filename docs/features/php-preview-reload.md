@@ -5,8 +5,16 @@ consumed only by PHP templates via `$breezeThemeEditor->get()`.
 
 Because the iframe is already rendered by PHP, a CSS injection cannot update
 these values. Instead, the editor reloads the iframe after a debounce delay
-(Shopify-style), passing the pending values through a JS-writable cookie that
-PHP reads during the request.
+(Shopify-style), passing the pending values to PHP with the request.
+
+> **Transport changed.** The pending values no longer travel in the
+> `bte_php_preview` / `bte_php_preview_token` cookies described below: the
+> preview can be on another domain than the admin, where admin cookies never
+> arrive. They are now a `bte_php_preview` query parameter (JSON) of the
+> preview URL, honoured only on an authorised preview request (signed
+> `bte_preview_token`, see [cross-domain-preview.md](cross-domain-preview.md)).
+> The preview agent carries the parameter across in-frame navigation; reset()
+> reloads the preview without it. The architecture below is otherwise current.
 
 ---
 
