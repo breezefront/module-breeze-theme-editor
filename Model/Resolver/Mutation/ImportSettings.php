@@ -13,6 +13,7 @@ use Swissup\BreezeThemeEditor\Model\Utility\UserResolver;
 use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
 use Swissup\BreezeThemeEditor\Model\Data\ScopeFactory;
 use Swissup\BreezeThemeEditor\Model\Resolver\AbstractMutationResolver;
+use Swissup\BreezeThemeEditor\Api\GraphQL\ValueWriterInterface;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 
 /**
@@ -20,7 +21,7 @@ use Swissup\BreezeThemeEditor\Model\StatusCode;
  * 
  * ACL: Inherits ::editor_edit from AbstractMutationResolver
  */
-class ImportSettings extends AbstractMutationResolver
+class ImportSettings extends AbstractMutationResolver implements ValueWriterInterface
 {
     public function __construct(
         private ImportExportService $importExportService,

@@ -8,6 +8,8 @@ use Magento\Framework\Authorization;
 use Magento\Authorization\Model\UserContextInterface;
 use Psr\Log\LoggerInterface;
 use Swissup\BreezeThemeEditor\Api\GraphQL\ResolverInterface as BreezeResolverInterface;
+use Swissup\BreezeThemeEditor\Api\GraphQL\ValueWriterInterface;
+use Swissup\BreezeThemeEditor\Model\StatusCode;
 
 /**
  * Plugin to enforce ACL permissions on BreezeThemeEditor GraphQL resolvers
@@ -23,6 +25,8 @@ use Swissup\BreezeThemeEditor\Api\GraphQL\ResolverInterface as BreezeResolverInt
  */
 class AclAuthorization
 {
+    private const PUBLISH_RESOURCE = 'Swissup_BreezeThemeEditor::editor_publish';
+
     /**
      * @var Authorization
      */
@@ -95,21 +99,41 @@ class AclAuthorization
         
         // 2. Get required ACL permission from resolver
         $aclResource = $subject->getAclResource();
-        
+
         // 3. Check ACL permission
-        if (!$this->authorization->isAllowed($aclResource)) {
-            $resolverClass = get_class($subject);
-            
-            $this->logger->warning(sprintf(
-                '[BTE GraphQL] Permission denied - User %d lacks "%s" for %s',
-                $userId,
-                $aclResource,
-                $resolverClass
-            ));
-            
-            throw new GraphQlAuthorizationException(
-                __('You do not have permission to perform this operation.')
-            );
+        $this->assertAllowed($aclResource, $subject, (int)$userId);
+
+        if ($subject instanceof ValueWriterInterface
+            && ($args['input']['status'] ?? StatusCode::DRAFT) === StatusCode::PUBLISHED
+        ) {
+            $this->assertAllowed(self::PUBLISH_RESOURCE, $subject, (int)$userId);
         }
+    }
+
+    /**
+     * Deny and log unless the admin has the given ACL resource.
+     *
+     * @param string $aclResource
+     * @param BreezeResolverInterface $subject
+     * @param int $userId
+     * @throws GraphQlAuthorizationException
+     * @return void
+     */
+    private function assertAllowed(string $aclResource, BreezeResolverInterface $subject, int $userId): void
+    {
+        if ($this->authorization->isAllowed($aclResource)) {
+            return;
+        }
+
+        $this->logger->warning(sprintf(
+            '[BTE GraphQL] Permission denied - User %d lacks "%s" for %s',
+            $userId,
+            $aclResource,
+            get_class($subject)
+        ));
+
+        throw new GraphQlAuthorizationException(
+            __('You do not have permission to perform this operation.')
+        );
     }
 }
