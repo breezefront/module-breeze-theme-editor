@@ -42,10 +42,15 @@ class CssGenerator
      * @param int $themeId
      * @param ScopeInterface $scope
      * @param string $status 'PUBLISHED' or 'DRAFT'
+     * @param int|null $userId Owner of the draft layer; without it every admin's drafts are merged
      * @return string CSS code with :root { ... }
      */
-    public function generate(int $themeId, ScopeInterface $scope, string $status = StatusCode::PUBLISHED): string
-    {
+    public function generate(
+        int $themeId,
+        ScopeInterface $scope,
+        string $status = StatusCode::PUBLISHED,
+        ?int $userId = null
+    ): string {
         $statusId = $this->statusProvider->getStatusId($status);
 
         // For DRAFT: merge published values (base) + draft overrides so that fields
@@ -57,7 +62,7 @@ class CssGenerator
                 $scope,
                 $statusId,
                 $publishedStatusId,
-                null
+                $userId
             );
         } else {
             $values = $this->valueInheritanceResolver->resolveAllValues($themeId, $scope, $statusId, null);

@@ -67,7 +67,8 @@ class GetCss extends AbstractQueryResolver
             }
             $css = $this->generateCssFromPublication($themeId, $publicationId);
         } else {
-            $css = $this->cssGenerator->generate($themeId, $scope, $status);
+            $userId = $status === StatusCode::DRAFT ? $this->userResolver->getCurrentUserId($context) : null;
+            $css = $this->cssGenerator->generate($themeId, $scope, $status, $userId);
         }
 
         // 6. Return structured response
