@@ -1,0 +1,16 @@
+<?php
+/**
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+
+/** @var \Swissup\BreezeThemeEditor\Model\Preview\AgentContext $agentContext */
+$agentContext = $block->getData('agent_context');
+$adminOrigin = $agentContext->getAdminOrigin();
+if ($adminOrigin === '') {
+    return;
+}
+$scriptUrl = $block->getViewFileUrl('Swissup_BreezeThemeEditor::js/preview-agent.js');
+?>
+<script src="<?= $escaper->escapeUrl($scriptUrl) ?>"
+        data-admin-origin="<?= $escaper->escapeHtmlAttr($adminOrigin) ?>"></script>

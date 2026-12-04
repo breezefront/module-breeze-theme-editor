@@ -19,20 +19,22 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/toolbar/exit-button',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager',
-    'Swissup_BreezeThemeEditor/js/editor/utils/browser/url-builder',
     'Swissup_BreezeThemeEditor/js/graphql/client',
-    'Swissup_BreezeThemeEditor/js/editor/preview-manager',
     'Swissup_BreezeThemeEditor/js/editor/css-manager',
     'Swissup_BreezeThemeEditor/js/editor/panel/settings-editor',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
+    'Swissup_BreezeThemeEditor/js/editor/utils/browser/url-builder',
+    'Swissup_BreezeThemeEditor/js/lib/toastify',
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
     'Swissup_BreezeThemeEditor/js/editor/constants',
     'Swissup_BreezeThemeEditor/js/editor/utils/bsync'
 ], function ($, mageTemplate, toolbarTemplate, adminLink, deviceSwitcher, navigation,
              publicationSelector, scopeSelector, pageSelector,
-             toolbarToggle, exitButton, configManager, scopeManager, urlBuilder, graphQLClient,
-             previewManager, cssManager, settingsEditor, iframeHelper, StorageHelper, Logger, Constants, Bsync) {
+             toolbarToggle, exitButton, configManager, scopeManager, graphQLClient,
+             cssManager, settingsEditor, iframeHelper, PreviewBridge, urlBuilder, Toastify,
+             StorageHelper, Logger, Constants, Bsync) {
     'use strict';
 
     var log = Logger.for('toolbar');
@@ -55,7 +57,8 @@ define([
             adminBasePath:   config.adminBasePath   || '/admin/',
             permissions:     config.permissions     || {},
             activatePanel:   config.activatePanel   || null,
-            phpPreviewToken: config.phpPreviewToken || null
+            previewToken:    config.previewToken    || '',
+            previewOrigins:  config.previewOrigins  || []
         });
 
         // Initialize runtime scope/theme state
@@ -78,13 +81,10 @@ define([
             log.warn('Check backend logs for errors');
         }
         
-        var iframeSelector = config.iframeSelector || Constants.SELECTORS.IFRAME;
-        var $iframe = $(iframeSelector);
-        if ($iframe.length && config.storeCode && config.themeId) {
-            _setupLinkInterceptor($iframe, config);
-            log.info('Link interceptor initialized with store: ' + config.storeCode + ' theme: ' + config.themeId);
-        }
-        
+        // Links inside the preview keep the store and preview token through the
+        // storefront preview agent; the editor only needs to listen to it.
+        PreviewBridge.start();
+
         // Render toolbar HTML from template
         var template = mageTemplate(toolbarTemplate);
         var html = template({ data: config });
@@ -211,101 +211,6 @@ define([
         log.info('Admin toolbar initialized successfully');
         
         /**
-         * Setup link interception inside iframe
-         * Intercepts all <a> clicks and adds store/theme parameters
-         * 
-         * @param {jQuery} $iframe - iframe element
-         * @param {Object} config - toolbar configuration with storeCode and themeId
-         */
-        function _setupLinkInterceptor($iframe, config) {
-            // Re-attach listener on every iframe load
-            $iframe.on('load.bte-link-intercept', function() {
-                try {
-                    var iframeWindow = $iframe[0].contentWindow;
-                    var iframeDoc = iframeWindow.document;
-                    
-                    // Remove previous listener to avoid duplicates
-                    $(iframeDoc).off('click.bte-link-intercept');
-                    
-                    // Attach click handler to all <a> tags
-                    $(iframeDoc).on('click.bte-link-intercept', 'a[href]', function(e) {
-                        var $link = $(this);
-                        var href = $link.attr('href');
-                        
-                        log.debug('Link clicked: ' + href);
-
-                        // When BCB content-builder preview is active (bcb_preview=1 in the
-                        // iframe URL), bcb-preview.js handles all clicks internally.
-                        // Do not intercept here — doing so would navigate the iframe away
-                        // instead of letting BCB select the component.
-                        if (iframeWindow.location.search.indexOf('bcb_preview=1') !== -1) {
-                            log.debug('BCB preview active — skipping link intercept for: ' + href);
-                            return;
-                        }
-
-                        // When BLB layout builder preview is active (blb_preview=1 in the
-                        // iframe URL), blb-preview.js handles all clicks internally.
-                        if (iframeWindow.location.search.indexOf('blb_preview=1') !== -1) {
-                            log.debug('BLB preview active — skipping link intercept for: ' + href);
-                            return;
-                        }
-                        
-                        // Skip special links
-                        if (_shouldSkipLink(href)) {
-                            log.debug('Skipping special link: ' + href);
-                            return; // Let browser handle normally
-                        }
-                        
-                        try {
-                            // Get current scope state (updated by scope-selector on store switch)
-                            var currentConfig = scopeManager.get();
-                            log.debug('Using config - storeCode: ' + currentConfig.storeCode + ' themeId: ' + currentConfig.themeId);
-                            
-                            // Build URL with parameters using urlBuilder utility
-                            var newUrl = urlBuilder.addNavigationParams(href, {
-                                storeCode: currentConfig.storeCode,
-                                themeId: currentConfig.themeId
-                            }, iframeWindow.location.origin);
-                            
-                            // Skip if external link (different origin)
-                            if (!_isSameOrigin(href, iframeWindow.location.origin)) {
-                                log.debug('External link detected, skipping: ' + href);
-                                return;
-                            }
-                            
-                            // Check if URL was modified
-                            var hasParams = urlBuilder.hasNavigationParams(href, iframeWindow.location.origin);
-                            var isModified = newUrl !== href || !hasParams.hasStore || !hasParams.hasTheme;
-                            
-                            if (isModified) {
-                                // Prevent default navigation
-                                e.preventDefault();
-                                e.stopPropagation();
-                                
-                                // Navigate with parameters
-                                log.debug('Navigating with params: ' + newUrl);
-                                iframeWindow.location.href = newUrl;
-                            } else {
-                                log.debug('Link already has parameters, using default navigation');
-                            }
-                            // If URL unchanged (already has params), let browser navigate normally
-                            
-                        } catch (err) {
-                            log.warn('Failed to parse URL: ' + href + ' ' + err);
-                            // Let browser handle on error
-                        }
-                    });
-                    
-                    log.info('Link interceptor attached to iframe document');
-                    
-                } catch (err) {
-                    log.error('Failed to setup link interceptor: ' + err);
-                    log.error('This may happen if iframe content is from different origin');
-                }
-            });
-        }
-        
-        /**
          * Initialize preview iframe with draft CSS
          * 
          * @param {Object} config - Toolbar configuration
@@ -347,6 +252,27 @@ define([
         function _bindGlobalEvents(config) {
             var iframeSelector = config.iframeSelector || Constants.SELECTORS.IFRAME;
             var iframeId = iframeSelector.replace('#', '');
+
+            // A page reached without the preview link (a POST form, a redirect that
+            // drops the query) has no agent, so edits cannot reach it. Offer to
+            // reopen the last connected page through the editor.
+            $(document).on('bte:previewDisconnected', function() {
+                Toastify.show('warning',
+                    'This page is not connected to the editor, so changes are not shown on it. ' +
+                    '<a href="#" class="bte-preview-reconnect" style="color:#fff;text-decoration:underline;">' +
+                    'Reload the last page in the editor</a>',
+                    { duration: 10000, close: true, gravity: 'top', position: 'center' });
+            });
+            $(document).on('click', '.bte-preview-reconnect', function(e) {
+                var $iframe = $(iframeSelector);
+                var path = iframeHelper.extractPath(iframeHelper.getCurrentUrl() || '/');
+
+                e.preventDefault();
+                $iframe.attr('src', $iframe.attr('src').replace(
+                    /\/url\/[^\/]+\//,
+                    '/url/' + urlBuilder.encodePathParam(path) + '/'
+                ));
+            });
             
             // Refresh CSS after status change (handled by publication-selector + css-manager)
             // This event is informational only - css-manager already switched CSS
@@ -395,27 +321,6 @@ define([
             });
             
             log.info('Global events bound');
-        }
-        
-        /**
-         * Check if link should be skipped (not intercepted)
-         * 
-         * @param {string} href - link href attribute
-         * @return {boolean} true if should skip
-         */
-        function _shouldSkipLink(href) {
-            return urlBuilder.shouldSkipUrl(href);
-        }
-        
-        /**
-         * Check if URL is same-origin
-         * 
-         * @param {string} url - URL to check
-         * @param {string} origin - Origin to compare
-         * @return {boolean} true if same origin
-         */
-        function _isSameOrigin(url, origin) {
-            return urlBuilder.isSameOrigin(url, origin);
         }
     };
 });

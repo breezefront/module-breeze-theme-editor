@@ -8,8 +8,9 @@ define([
     'text!Swissup_BreezeThemeEditor/template/editor/panel/partials/palette-grid.html',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
     'Swissup_BreezeThemeEditor/js/editor/constants',
-    'Swissup_BreezeThemeEditor/js/editor/utils/bsync'
-], function ($, _, BaseHandler, PaletteManager, ColorRenderer, ColorUtils, paletteGridTemplate, Logger, Constants, Bsync) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/bsync',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
+], function ($, _, BaseHandler, PaletteManager, ColorRenderer, ColorUtils, paletteGridTemplate, Logger, Constants, Bsync, PreviewBridge) {
     'use strict';
 
     var log = Logger.for('panel/field-handlers/color');
@@ -455,16 +456,9 @@ define([
                 }
             });
             
-            // Detach iframe click listener
-            var $iframe = $(Constants.SELECTORS.IFRAME);
-            if ($iframe.length) {
-                var iframe = $iframe[0];
-                var iframeDoc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
-                if (iframeDoc) {
-                    $(iframeDoc).off('click.bte-color-popup');
-                }
+            if (this._onPreviewClick) {
+                PreviewBridge.off('docClick', this._onPreviewClick);
             }
-            $iframe.off('load.bte-iframe-click');
             
             // Safety cleanup: clear any remaining palette selection flags
             $('.bte-color-input').removeData('is-palette-selection');
@@ -479,30 +473,15 @@ define([
          */
         _attachIframeClickListener: function() {
             var self = this;
-            var $iframe = $(Constants.SELECTORS.IFRAME);
-            
-            if (!$iframe.length) {
-                return; // No iframe present
+
+            if (!this._onPreviewClick) {
+                this._onPreviewClick = function () {
+                    log.debug('Click detected inside iframe - closing popup');
+                    self._closeAllPopups();
+                };
             }
-            
-            var iframe = $iframe[0];
-            var iframeDoc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
-            
-            if (!iframeDoc || iframeDoc.readyState !== 'complete') {
-                // Iframe not loaded yet - wait for load event
-                $iframe.off('load.bte-iframe-click').on('load.bte-iframe-click', function() {
-                    self._attachIframeClickListener(); // Retry after load
-                });
-                return;
-            }
-            
-            // Attach click listener to iframe document
-            $(iframeDoc).off('click.bte-color-popup').on('click.bte-color-popup', function() {
-                log.debug('Click detected inside iframe - closing popup');
-                self._closeAllPopups();
-            });
-            
-            log.debug('Iframe click listener attached');
+            PreviewBridge.off('docClick', this._onPreviewClick);
+            PreviewBridge.on('docClick', this._onPreviewClick);
         },
 
         /**

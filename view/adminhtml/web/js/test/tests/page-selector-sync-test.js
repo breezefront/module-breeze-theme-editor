@@ -13,8 +13,9 @@ define([
     'jquery',
     'Swissup_BreezeThemeEditor/js/test/test-framework',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper',
-    'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper'
-], function($, TestFramework, IframeHelper, StorageHelper) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
+], function($, TestFramework, IframeHelper, StorageHelper, PreviewBridge) {
     'use strict';
     
     return TestFramework.suite('Page Selector Sync', {
@@ -34,9 +35,9 @@ define([
                 }
             };
             
-            // Stub getDocument() to return mock
-            var originalGetDocument = IframeHelper.getDocument;
-            IframeHelper.getDocument = function() { return mockDoc; };
+            // Stub the body class the preview agent reported
+            var originalGetBodyClass = PreviewBridge.getBodyClass;
+            PreviewBridge.getBodyClass = function() { return mockDoc.body.className; };
             
             try {
                 // Test
@@ -48,7 +49,7 @@ define([
                 
             } finally {
                 // Restore original method
-                IframeHelper.getDocument = originalGetDocument;
+                PreviewBridge.getBodyClass = originalGetBodyClass;
             }
         },
         
@@ -62,15 +63,15 @@ define([
                 }
             };
             
-            var originalGetDocument = IframeHelper.getDocument;
-            IframeHelper.getDocument = function() { return mockDoc; };
+            var originalGetBodyClass = PreviewBridge.getBodyClass;
+            PreviewBridge.getBodyClass = function() { return mockDoc.body.className; };
             
             try {
                 var pageType = IframeHelper.detectPageTypeFromBody();
                 this.assertEquals(pageType, 'catalog_category_view', 'Should detect category page');
                 console.log('✅ Detected category page from body class');
             } finally {
-                IframeHelper.getDocument = originalGetDocument;
+                PreviewBridge.getBodyClass = originalGetBodyClass;
             }
         },
         
@@ -84,15 +85,15 @@ define([
                 }
             };
             
-            var originalGetDocument = IframeHelper.getDocument;
-            IframeHelper.getDocument = function() { return mockDoc; };
+            var originalGetBodyClass = PreviewBridge.getBodyClass;
+            PreviewBridge.getBodyClass = function() { return mockDoc.body.className; };
             
             try {
                 var pageType = IframeHelper.detectPageTypeFromBody();
                 this.assertEquals(pageType, 'catalog_product_view', 'Should detect product page');
                 console.log('✅ Detected product page from body class');
             } finally {
-                IframeHelper.getDocument = originalGetDocument;
+                PreviewBridge.getBodyClass = originalGetBodyClass;
             }
         },
         
@@ -106,15 +107,15 @@ define([
                 }
             };
             
-            var originalGetDocument = IframeHelper.getDocument;
-            IframeHelper.getDocument = function() { return mockDoc; };
+            var originalGetBodyClass = PreviewBridge.getBodyClass;
+            PreviewBridge.getBodyClass = function() { return mockDoc.body.className; };
             
             try {
                 var pageType = IframeHelper.detectPageTypeFromBody();
                 this.assertEquals(pageType, 'checkout_cart_index', 'Should detect cart page');
                 console.log('✅ Detected cart page from body class');
             } finally {
-                IframeHelper.getDocument = originalGetDocument;
+                PreviewBridge.getBodyClass = originalGetBodyClass;
             }
         },
         
@@ -128,15 +129,15 @@ define([
                 }
             };
             
-            var originalGetDocument = IframeHelper.getDocument;
-            IframeHelper.getDocument = function() { return mockDoc; };
+            var originalGetBodyClass = PreviewBridge.getBodyClass;
+            PreviewBridge.getBodyClass = function() { return mockDoc.body.className; };
             
             try {
                 var pageType = IframeHelper.detectPageTypeFromBody();
                 this.assertEquals(pageType, 'checkout_index_index', 'Should detect checkout page');
                 console.log('✅ Detected checkout page from body class');
             } finally {
-                IframeHelper.getDocument = originalGetDocument;
+                PreviewBridge.getBodyClass = originalGetBodyClass;
             }
         },
         
@@ -150,15 +151,15 @@ define([
                 }
             };
             
-            var originalGetDocument = IframeHelper.getDocument;
-            IframeHelper.getDocument = function() { return mockDoc; };
+            var originalGetBodyClass = PreviewBridge.getBodyClass;
+            PreviewBridge.getBodyClass = function() { return mockDoc.body.className; };
             
             try {
                 var pageType = IframeHelper.detectPageTypeFromBody();
                 this.assertEquals(pageType, null, 'Should return null for unknown page');
                 console.log('✅ Returns null for unknown page type');
             } finally {
-                IframeHelper.getDocument = originalGetDocument;
+                PreviewBridge.getBodyClass = originalGetBodyClass;
             }
         },
         
@@ -166,15 +167,15 @@ define([
          * Test 7: detectPageTypeFromBody() should handle iframe not accessible
          */
         'detectPageTypeFromBody() should handle iframe not accessible': function() {
-            var originalGetDocument = IframeHelper.getDocument;
-            IframeHelper.getDocument = function() { return null; };
+            var originalGetBodyClass = PreviewBridge.getBodyClass;
+            PreviewBridge.getBodyClass = function() { return ''; };
             
             try {
                 var pageType = IframeHelper.detectPageTypeFromBody();
                 this.assertEquals(pageType, null, 'Should return null when iframe not accessible');
                 console.log('✅ Handles iframe not accessible gracefully');
             } finally {
-                IframeHelper.getDocument = originalGetDocument;
+                PreviewBridge.getBodyClass = originalGetBodyClass;
             }
         },
         

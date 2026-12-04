@@ -5,8 +5,8 @@ namespace Swissup\BreezeThemeEditor\ViewModel\Toolbar;
 
 use Magento\Backend\Model\Auth\Session as AuthSession;
 use Swissup\BreezeThemeEditor\Helper\Data as ConfigHelper;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentTokenIssuer;
 use Swissup\BreezeThemeEditor\Model\Service\AdminTokenGenerator;
-use Swissup\BreezeThemeEditor\Model\Service\PreviewToken;
 
 /**
  * Provides authentication and user identity data for the admin toolbar.
@@ -35,26 +35,37 @@ class ToolbarAuthProvider
     private $configHelper;
 
     /**
-     * @var PreviewToken
+     * @var AgentTokenIssuer
      */
-    private $previewToken;
+    private $agentTokenIssuer;
 
     /**
      * @param AuthSession $authSession
      * @param AdminTokenGenerator $tokenGenerator
      * @param ConfigHelper $configHelper
-     * @param PreviewToken $previewToken
+     * @param AgentTokenIssuer $agentTokenIssuer
      */
     public function __construct(
         AuthSession $authSession,
         AdminTokenGenerator $tokenGenerator,
         ConfigHelper $configHelper,
-        PreviewToken $previewToken
+        AgentTokenIssuer $agentTokenIssuer
     ) {
         $this->authSession    = $authSession;
         $this->tokenGenerator = $tokenGenerator;
         $this->configHelper   = $configHelper;
-        $this->previewToken   = $previewToken;
+        $this->agentTokenIssuer = $agentTokenIssuer;
+    }
+
+    /**
+     * Preview token for the first preview URL other modules build before the
+     * preview page has reported one (it is otherwise copied from that page).
+     *
+     * @return string
+     */
+    public function getPreviewToken(): string
+    {
+        return $this->agentTokenIssuer->issue();
     }
 
     /**
@@ -114,16 +125,6 @@ class ToolbarAuthProvider
      *
      * @return string
      */
-    /**
-     * Signed token that lets the storefront accept the live-preview cookie of this browser.
-     */
-    public function getPreviewToken(): ?string
-    {
-        $userId = $this->getUserId();
-
-        return $userId ? $this->previewToken->generate($userId) : null;
-    }
-
     public function getAuthHeaderName(): string
     {
         return $this->configHelper->getAuthHeaderName();

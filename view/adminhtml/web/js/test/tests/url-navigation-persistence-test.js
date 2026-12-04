@@ -12,8 +12,9 @@ define([
     'jquery',
     'Swissup_BreezeThemeEditor/js/test/test-framework',
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper',
-    'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper'
-], function($, TestFramework, StorageHelper, IframeHelper) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
+], function($, TestFramework, StorageHelper, IframeHelper, PreviewBridge) {
     'use strict';
 
     /**
@@ -487,26 +488,26 @@ define([
         },
         
         /**
-         * Test 25: startUrlSync() should return interval ID
+         * Test 25: startUrlSync() syncs the URL the preview agent last reported
          */
-        'IframeHelper.startUrlSync() should return interval ID': function() {
-            // Test: Start URL sync (uses real iframe)
-            var intervalId = IframeHelper.startUrlSync();
-            
+        'IframeHelper.startUrlSync() should sync the current preview URL on start': function() {
+            var originalGetUrl = PreviewBridge.getUrl;
+            var originalSave = IframeHelper.saveCurrentUrl;
+            var saved = 0;
+
+            PreviewBridge.getUrl = function() { return 'https://store.test/sync-check-' + Date.now() + '.html'; };
+            IframeHelper.saveCurrentUrl = function() { saved++; return true; };
+
             try {
-                // Assert: Should return interval ID (number)
-                this.assertNotNull(intervalId, 'Should return interval ID');
-                this.assertTrue(typeof intervalId === 'number', 'Interval ID should be a number');
-                
-                console.log('✅ startUrlSync() returns interval ID:', intervalId);
+                IframeHelper.startUrlSync();
+
+                this.assertEquals(saved, 1, 'Should sync the current URL on start');
             } finally {
-                // Cleanup: Stop interval
-                if (intervalId) {
-                    clearInterval(intervalId);
-                }
+                PreviewBridge.getUrl = originalGetUrl;
+                IframeHelper.saveCurrentUrl = originalSave;
             }
         },
-        
+
         // ========================================================================
         // GROUP 4: Edge Cases & Error Handling (6 tests)
         // ========================================================================

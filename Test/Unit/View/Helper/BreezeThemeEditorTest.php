@@ -3,17 +3,16 @@ declare(strict_types=1);
 
 namespace Swissup\BreezeThemeEditor\Test\Unit\View\Helper;
 
-use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\Store;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Swissup\BreezeThemeEditor\Api\Data\ScopeInterface;
 use Swissup\BreezeThemeEditor\Model\Data\ScopeFactory;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
 use Swissup\BreezeThemeEditor\Model\Provider\StatusProvider;
-use Swissup\BreezeThemeEditor\Model\Service\PreviewToken;
 use Swissup\BreezeThemeEditor\Model\Service\ValueInheritanceResolver;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
@@ -27,7 +26,11 @@ class BreezeThemeEditorTest extends TestCase
     private ValueInheritanceResolver $valueInheritanceResolver;
     private ConfigProvider $configProvider;
     private StatusProvider $statusProvider;
-    private PreviewToken $previewToken;
+    private AgentContext $agentContext;
+    private HttpRequest $request;
+    private string $fetchDest = 'iframe';
+    private bool $previewActive = false;
+    private array $params = [];
     private HttpResponse $response;
     private BreezeThemeEditor $helper;
 
@@ -40,9 +43,13 @@ class BreezeThemeEditorTest extends TestCase
         $this->configProvider           = $this->createMock(ConfigProvider::class);
         $this->statusProvider           = $this->createMock(StatusProvider::class);
 
-        $deploymentConfig = $this->createMock(DeploymentConfig::class);
-        $deploymentConfig->method('get')->with('crypt/key')->willReturn('test-crypt-key');
-        $this->previewToken = new PreviewToken($deploymentConfig);
+        $this->agentContext = $this->createMock(AgentContext::class);
+        $this->agentContext->method('isActive')->willReturnCallback(fn () => $this->previewActive);
+        $this->request = $this->createMock(HttpRequest::class);
+        $this->request->method('getParam')->willReturnCallback(fn ($name) => $this->params[$name] ?? null);
+        $this->request->method('getHeader')->willReturnCallback(
+            fn ($name) => $name === 'Sec-Fetch-Dest' ? $this->fetchDest : false
+        );
         $this->response     = $this->createMock(HttpResponse::class);
 
         $this->helper = new BreezeThemeEditor(
@@ -52,7 +59,8 @@ class BreezeThemeEditorTest extends TestCase
             $this->valueInheritanceResolver,
             $this->configProvider,
             $this->statusProvider,
-            $this->previewToken,
+            $this->agentContext,
+            $this->request,
             $this->response
         );
     }
@@ -205,34 +213,32 @@ class BreezeThemeEditorTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // get() — bte_php_preview cookie override (PHP live preview)
+    // get() — bte_php_preview param override (PHP live preview)
     // -------------------------------------------------------------------------
 
     /**
      * @test
      */
-    public function testGetReturnsCookieOverrideWithoutDbCall(): void
+    public function testGetReturnsParamOverrideWithoutDbCall(): void
     {
         $this->signIn();
-        $_COOKIE['bte_php_preview'] = urlencode(json_encode(['php_test/toggle_flag' => 'true']));
+        $this->params['bte_php_preview'] = json_encode(['php_test/toggle_flag' => 'true']);
 
-        // DB must NOT be called — cookie takes priority
+        // DB must NOT be called — param takes priority
         $this->valueInheritanceResolver->expects($this->never())->method('resolveSingleValue');
 
         $result = $this->helper->get('php_test/toggle_flag');
 
         $this->assertSame('true', $result);
-
-        unset($_COOKIE['bte_php_preview'], $_COOKIE[PreviewToken::COOKIE_NAME]);
     }
 
     /**
      * @test
      */
-    public function testCookieOverrideIsCachedOnSecondCall(): void
+    public function testParamOverrideIsCachedOnSecondCall(): void
     {
         $this->signIn();
-        $_COOKIE['bte_php_preview'] = urlencode(json_encode(['php_test/select_layout' => 'list']));
+        $this->params['bte_php_preview'] = json_encode(['php_test/select_layout' => 'list']);
 
         $this->valueInheritanceResolver->expects($this->never())->method('resolveSingleValue');
 
@@ -240,17 +246,15 @@ class BreezeThemeEditorTest extends TestCase
         $result = $this->helper->get('php_test/select_layout'); // must hit in-memory cache
 
         $this->assertSame('list', $result);
-
-        unset($_COOKIE['bte_php_preview'], $_COOKIE[PreviewToken::COOKIE_NAME]);
     }
 
     /**
      * @test
      */
-    public function testMalformedCookieFallsBackToDb(): void
+    public function testMalformedParamFallsBackToDb(): void
     {
         $this->signIn();
-        $_COOKIE['bte_php_preview'] = 'not-valid-json!!!';
+        $this->params['bte_php_preview'] = 'not-valid-json!!!';
 
         $this->setupStore(1, 42);
         $this->statusProvider->method('getStatusId')->willReturn(2);
@@ -260,18 +264,16 @@ class BreezeThemeEditorTest extends TestCase
         $result = $this->helper->get('php_test/select_layout');
 
         $this->assertSame('grid', $result);
-
-        unset($_COOKIE['bte_php_preview'], $_COOKIE[PreviewToken::COOKIE_NAME]);
     }
 
     /**
      * @test
      */
-    public function testCookiePathNotInOverrideFallsBackToDb(): void
+    public function testParamPathNotInOverrideFallsBackToDb(): void
     {
-        // Cookie exists but does not contain the requested path
+        // Param exists but does not contain the requested path
         $this->signIn();
-        $_COOKIE['bte_php_preview'] = urlencode(json_encode(['php_test/other_field' => 'foo']));
+        $this->params['bte_php_preview'] = json_encode(['php_test/other_field' => 'foo']);
 
         $this->setupStore(1, 42);
         $this->statusProvider->method('getStatusId')->willReturn(2);
@@ -281,47 +283,31 @@ class BreezeThemeEditorTest extends TestCase
         $result = $this->helper->get('php_test/text_value');
 
         $this->assertSame('hello', $result);
-
-        unset($_COOKIE['bte_php_preview'], $_COOKIE[PreviewToken::COOKIE_NAME]);
     }
 
     /**
      * @test
      */
-    public function testCookieOverrideKeepsTheResponseOutOfTheCache(): void
+    public function testParamOverrideKeepsTheResponseOutOfTheCache(): void
     {
         $this->signIn();
-        $_COOKIE['bte_php_preview'] = urlencode(json_encode(['php_test/toggle_flag' => 'true']));
+        $this->params['bte_php_preview'] = json_encode(['php_test/toggle_flag' => 'true']);
 
         $this->response->expects($this->once())->method('setNoCacheHeaders');
 
         $this->helper->get('php_test/toggle_flag');
-
-        unset($_COOKIE['bte_php_preview'], $_COOKIE[PreviewToken::COOKIE_NAME]);
-    }
-
-    public static function untrustedTokenProvider(): array
-    {
-        return [
-            'no token cookie' => [null],
-            'garbage'         => ['garbage'],
-            'forged signature' => [(time() + 3600) . '.1.' . str_repeat('a', 64)],
-            'expired'         => ['1.1.' . str_repeat('a', 64)],
-        ];
     }
 
     /**
-     * A visitor must not be able to override published values (and poison the full page cache).
+     * A copied preview link opened as a page must not show visitors arbitrary values.
      *
      * @test
      */
-    #[DataProvider('untrustedTokenProvider')]
-    public function testCookieOverrideIgnoredWithoutValidToken(?string $token): void
+    public function testParamOverrideIgnoredOutsideTheEditorFrame(): void
     {
-        $_COOKIE['bte_php_preview'] = urlencode(json_encode(['php_test/text_value' => '<img src=x onerror=alert(1)>']));
-        if ($token !== null) {
-            $_COOKIE[PreviewToken::COOKIE_NAME] = $token;
-        }
+        $this->signIn();
+        $this->fetchDest = 'document';
+        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => 'injected']);
 
         $this->setupStore(1, 42);
         $this->statusProvider->method('getStatusId')->willReturn(2);
@@ -330,8 +316,40 @@ class BreezeThemeEditorTest extends TestCase
         $this->response->expects($this->never())->method('setNoCacheHeaders');
 
         $this->assertSame('hello', $this->helper->get('php_test/text_value'));
+    }
 
-        unset($_COOKIE['bte_php_preview'], $_COOKIE[PreviewToken::COOKIE_NAME]);
+    /**
+     * @test
+     */
+    public function testNonScalarParamOverridesAreDropped(): void
+    {
+        $this->signIn();
+        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => ['nested' => 'x']]);
+
+        $this->setupStore(1, 42);
+        $this->statusProvider->method('getStatusId')->willReturn(2);
+        $this->valueInheritanceResolver->method('resolveSingleValue')
+            ->willReturn(['value' => 'hello', 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => 0]);
+
+        $this->assertSame('hello', $this->helper->get('php_test/text_value'));
+    }
+
+    /**
+     * A visitor must not be able to override published values (and poison the full page cache).
+     *
+     * @test
+     */
+    public function testParamOverrideIgnoredOutsideAuthorisedPreview(): void
+    {
+        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => '<img src=x onerror=alert(1)>']);
+
+        $this->setupStore(1, 42);
+        $this->statusProvider->method('getStatusId')->willReturn(2);
+        $this->valueInheritanceResolver->method('resolveSingleValue')
+            ->willReturn(['value' => 'hello', 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => 0]);
+        $this->response->expects($this->never())->method('setNoCacheHeaders');
+
+        $this->assertSame('hello', $this->helper->get('php_test/text_value'));
     }
 
     // -------------------------------------------------------------------------
@@ -340,7 +358,7 @@ class BreezeThemeEditorTest extends TestCase
 
     private function signIn(): void
     {
-        $_COOKIE[PreviewToken::COOKIE_NAME] = $this->previewToken->generate(1);
+        $this->previewActive = true;
     }
 
     private function setupStore(int $storeId, int $themeId): void

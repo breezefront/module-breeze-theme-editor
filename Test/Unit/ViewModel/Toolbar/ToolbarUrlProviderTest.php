@@ -139,6 +139,60 @@ class ToolbarUrlProviderTest extends TestCase
         $this->assertSame('https://example.com/store/graphql', $this->provider->getGraphqlEndpoint());
     }
 
+    /**
+     * The editor makes the edited store current; a store view on another domain
+     * must not move GraphQL to that domain (cross-origin, blocked by CORS).
+     *
+     * @test
+     */
+    public function testGetGraphqlEndpointUsesTheAdminOriginNotTheEditedStore(): void
+    {
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getDistroBaseUrl')->willReturn('https://store.alpshop.test/shop/');
+        $this->storeManager->expects($this->never())->method('getStore');
+
+        $provider = new ToolbarUrlProvider(
+            $this->urlBuilder,
+            $this->storeManager,
+            $this->frontNameResolver,
+            $request,
+            $this->urlDecoder,
+            $this->urlEncoder
+        );
+
+        $this->assertSame('https://store.alpshop.test/shop/graphql', $provider->getGraphqlEndpoint());
+    }
+
+    /** @test */
+    public function testGetPreviewOriginsListsStoreAndAdminOriginsWithoutDefaultPorts(): void
+    {
+        $storeA = $this->createMock(\Magento\Store\Model\Store::class);
+        $storeA->method('getBaseUrl')->willReturnMap([
+            [UrlInterface::URL_TYPE_WEB, false, 'http://shop.example.com/'],
+            [UrlInterface::URL_TYPE_WEB, true, 'https://shop.example.com:443/'],
+        ]);
+        $storeB = $this->createMock(\Magento\Store\Model\Store::class);
+        $storeB->method('getBaseUrl')->willReturn('https://Brand.example.com:8443/it/');
+        $this->storeManager->method('getStores')->willReturn([$storeA, $storeB]);
+
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getDistroBaseUrl')->willReturn('https://admin.example.com/');
+
+        $provider = new ToolbarUrlProvider(
+            $this->urlBuilder,
+            $this->storeManager,
+            $this->frontNameResolver,
+            $request,
+            $this->urlDecoder,
+            $this->urlEncoder
+        );
+
+        $this->assertSame(
+            ['http://shop.example.com', 'https://shop.example.com', 'https://brand.example.com:8443', 'https://admin.example.com'],
+            $provider->getPreviewOrigins()
+        );
+    }
+
     /** @test */
     public function testGetGraphqlEndpointReturnsFallbackOnException(): void
     {

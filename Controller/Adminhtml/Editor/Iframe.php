@@ -8,6 +8,8 @@ use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Url\DecoderInterface;
 use Magento\Framework\UrlInterface;
 use Psr\Log\LoggerInterface;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentTokenIssuer;
 
 class Iframe extends AbstractEditor implements HttpGetActionInterface
 {
@@ -26,6 +28,8 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
      */
     private $urlDecoder;
 
+    private AgentTokenIssuer $agentTokenIssuer;
+
     /**
      * @param \Magento\Backend\App\Action\Context $context
      * @param \Magento\Framework\View\Result\PageFactory $resultPageFactory
@@ -36,6 +40,7 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
      * @param RawFactory $rawResultFactory
      * @param \Magento\Framework\View\Element\BlockFactory $blockFactory
      * @param DecoderInterface $urlDecoder
+     * @param AgentTokenIssuer $agentTokenIssuer
      */
     public function __construct(
         \Magento\Backend\App\Action\Context $context,
@@ -46,12 +51,14 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
         LoggerInterface $logger,
         RawFactory $rawResultFactory,
         \Magento\Framework\View\Element\BlockFactory $blockFactory,
-        DecoderInterface $urlDecoder
+        DecoderInterface $urlDecoder,
+        AgentTokenIssuer $agentTokenIssuer
     ) {
         parent::__construct($context, $resultPageFactory, $storeManager, $scopeConfig, $backendSession, $logger);
         $this->rawResultFactory = $rawResultFactory;
         $this->blockFactory     = $blockFactory;
         $this->urlDecoder       = $urlDecoder;
+        $this->agentTokenIssuer = $agentTokenIssuer;
     }
 
     /**
@@ -106,12 +113,18 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
                 $frontendUrl .= '&jstest=1';
             }
 
+            // Logged before the token is added: it is a bearer credential.
             $this->logger->info(sprintf(
                 '[BTE Iframe] Building URL: store=%d (%s), url=%s',
                 $storeId,
                 $store->getCode(),
                 $frontendUrl
             ));
+
+            $agentToken = $this->agentTokenIssuer->issue();
+            if ($agentToken !== '') {
+                $frontendUrl .= '&' . AgentContext::PARAM_TOKEN . '=' . rawurlencode($agentToken);
+            }
         } catch (\Exception $e) {
             $this->logger->error('[BTE Iframe] Failed to build URL: ' . $e->getMessage());
             $frontendUrl = '/';

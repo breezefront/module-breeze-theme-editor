@@ -10,30 +10,34 @@
  *   #bte-publication-css              ← historical publication preview (single element)
  *   #bte-live-preview                 ← unsaved draft preview (owned by css-preview-manager)
  *
- * Fully stateless DOM access: _getCurrentIframeDoc() on every call — no cached refs,
- * no stale elements after iframe navigation.
+ * The iframe may be on another origin, so layers are changed through the preview
+ * agent (utils/dom/preview-bridge); the agent keeps them in the order above.
  *
  * @module Swissup_BreezeThemeEditor/js/editor/css-manager
  */
 define([
     'jquery',
     'Swissup_BreezeThemeEditor/js/graphql/queries/get-css',
-    'Swissup_BreezeThemeEditor/js/editor/preview-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
     'Swissup_BreezeThemeEditor/js/editor/constants',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/publication-state',
-    'Swissup_BreezeThemeEditor/js/editor/utils/bsync',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
     'Swissup_BreezeThemeEditor/js/lib/toastify'
-], function($, getCss, previewManager, configManager, scopeManager, StorageHelper, Logger, Constants, PublicationState, Bsync, Toastify) {
+], function($, getCss, configManager, scopeManager, StorageHelper, Logger, Constants, PublicationState, PreviewBridge, Toastify) {
     'use strict';
 
     var log = Logger.for('css-manager');
     var PUBLICATION_STATUS = Constants.PUBLICATION_STATUS;
     
     var currentPublicationId = null;
+
+    var PUBLISHED_STYLE_ID    = 'bte-theme-css-variables';
+    var DRAFT_STYLE_ID        = 'bte-theme-css-variables-draft';
+    var PUBLICATION_STYLE_ID  = 'bte-publication-css';
+    var LIVE_PREVIEW_STYLE_ID = 'bte-live-preview';
     var iframeId = null;
 
     function isAuthError(error) {
@@ -118,60 +122,23 @@ define([
                 return Promise.resolve(false);
             }
 
-            // Get iframe element
-            var $iframe = $('#' + iframeId);
-            if (!$iframe.length) {
-                log.error('CSS Manager: iframe not found: ' + iframeId);
-                return Promise.resolve(false);
-            }
-
-            var iframeDoc = $iframe[0].contentDocument || $iframe[0].contentWindow.document;
-
-            // --- 8.1: wait for iframe body ---
-            var bodyReady = (iframeDoc && iframeDoc.body)
-                ? Promise.resolve(iframeDoc.body)
-                : Bsync.waitForElement('body', iframeDoc, 4000);
-
-            return bodyReady
+            return PreviewBridge.whenReady()
                 .then(function () {
-                    // Re-read iframeDoc after body is ready (navigation may have replaced it)
-                    iframeDoc = $iframe[0].contentDocument || $iframe[0].contentWindow.document;
-
-                    // --- 8.2: wait for #bte-theme-css-variables ---
-                    var $publishedStyle = $(iframeDoc).find('#bte-theme-css-variables');
-                    if ($publishedStyle.length) {
-                        return $publishedStyle[0];
+                    if (!PreviewBridge.hasStyle(PUBLISHED_STYLE_ID)) {
+                        log.info('CSS Manager: #' + PUBLISHED_STYLE_ID + ' not found - creating empty placeholder');
+                        PreviewBridge.send('style.upsert', {
+                            id: PUBLISHED_STYLE_ID,
+                            css: ':root {}',
+                            attrs: { 'data-status': 'published' },
+                            enabled: true
+                        });
                     }
-                    log.info('CSS Manager: waiting for #bte-theme-css-variables');
-                    return Bsync.waitForElement('#bte-theme-css-variables', iframeDoc, 4000);
-                })
-                .catch(function () {
-                    // waitForElement timed out — create empty placeholder (same behaviour
-                    // as the old retry loop after 20 attempts).
-                    log.info('CSS Manager: #bte-theme-css-variables not found - creating empty placeholder');
-                    iframeDoc = $iframe[0].contentDocument || $iframe[0].contentWindow.document;
-                    var placeholder = $('<style>', {
-                        id: 'bte-theme-css-variables',
-                        type: 'text/css',
-                        'data-status': 'published',
-                        media: 'all'
-                    }).text(':root {}');
-                    $(iframeDoc.head).append(placeholder);
-                    return placeholder[0];
-                })
-                .then(function () {
-                    log.info('CSS Manager initialized scope=' + scopeManager.getScope() + ':' + scopeManager.getScopeId() + ' iframeId=' + iframeId);
 
-                    // NOTE: _applyStoredState() is intentionally NOT called here.
-                    // Responsibility for the first switchTo() belongs to css-state-restorer.js
-                    // (toolbar flow). Calling it here would cause a duplicate GraphQL request:
-                    //   init() → _applyStoredState() → switchTo(DRAFT) [request #1]
-                    //   setupCssStateRestoration() → restoreCssState() → switchTo(DRAFT) [request #2]
-                    // this._applyStoredState();
+                    log.info('CSS Manager initialized scope=' + scopeManager.getScope() + ':' + scopeManager.getScopeId());
 
-                    // Trigger ready event for other components (e.g. css-preview-manager).
-                    // Pass iframeDoc so listeners can initialize without re-querying the iframe.
-                    $(document).trigger('bte:cssManagerReady', { iframeDocument: iframeDoc });
+                    // _applyStoredState() is not called here: the first switchTo() belongs to
+                    // css-state-restorer.js, and calling it here too would fetch the draft twice.
+                    $(document).trigger('bte:cssManagerReady', {});
 
                     return true;
                 });
@@ -183,8 +150,7 @@ define([
          * @returns {Boolean}
          */
         isReady: function() {
-            var doc = this._getCurrentIframeDoc();
-            return !!(doc && $(doc).find('#bte-theme-css-variables').length);
+            return PreviewBridge.isReady() && PreviewBridge.hasStyle(PUBLISHED_STYLE_ID);
         },
         
         /**
@@ -245,109 +211,20 @@ define([
         },
 
         /**
-         * Get iframe element (always fresh)
+         * @param {String} id
+         * @param {Boolean} enabled
          * @private
-         * @returns {HTMLIFrameElement|null}
          */
-        _getIframe: function() {
-            if (!iframeId) {
-                return null;
-            }
-            return document.getElementById(iframeId);
+        _toggleStyle: function(id, enabled) {
+            PreviewBridge.send('style.upsert', { id: id, enabled: enabled, ifExists: true });
         },
-        
-        /**
-         * Get current iframe document (always fresh)
-         * Important: After navigation iframe gets a new document,
-         * so we always get it dynamically instead of caching
-         * @private
-         * @returns {Document|null}
-         */
-        _getCurrentIframeDoc: function() {
-            var iframe = this._getIframe();
-            
-            if (!iframe) {
-                log.warn('Iframe not found: ' + iframeId);
-                return null;
-            }
-            
-            var doc = iframe.contentDocument || iframe.contentWindow.document;
-            
-            if (!doc) {
-                log.warn('Cannot access iframe document');
-                return null;
-            }
-            
-            return doc;
-        },
-        
-        /**
-         * Enable style element (make it active)
-         * @private
-         */
-        _enableStyle: function($style) {
-            if (!$style || !$style.length) return;
-            
-            // Use native DOM API instead of jQuery for reliable iframe manipulation
-            var style = $style[0]; // Get native DOM element
-            
-            // Set disabled first
-            style.disabled = false;
-            
-            // Then set media (order matters!)
-            style.media = 'all';
-            
-            // Force reflow to ensure changes are applied
-            var doc = this._getCurrentIframeDoc();
-            if (doc && doc.body) {
-                doc.body.offsetHeight; // Trigger reflow
-            }
-            
-            log.debug('Enabled style: ' + style.id + ' | media: ' + style.media + ' | disabled: ' + style.disabled);
-        },
-        
-        /**
-         * Disable style element (make it inactive)
-         * @private
-         */
-        _disableStyle: function($style) {
-            if (!$style || !$style.length) return;
-            
-            // Use native DOM API instead of jQuery for reliable iframe manipulation
-            var style = $style[0]; // Get native DOM element
-            
-            // Set disabled first
-            style.disabled = true;
-            
-            // Then set media (order matters!)
-            style.media = 'not all';
-            
-            // Force reflow to ensure changes are applied
-            var doc = this._getCurrentIframeDoc();
-            if (doc && doc.body) {
-                doc.body.offsetHeight; // Trigger reflow
-            }
-            
-            log.debug('Disabled style: ' + style.id + ' | media: ' + style.media + ' | disabled: ' + style.disabled);
-        },
-        
-        /**
-         * Reset live preview changes.
-         * Lazy-requires css-preview-manager to avoid circular AMD dependency:
-         *   css-manager ← css-preview-manager ← css-manager
-         * @private
-         */
+
         _resetLivePreview: function() {
             require(['Swissup_BreezeThemeEditor/js/editor/panel/css-preview-manager'], function(pm) {
                 pm.reset();
             });
         },
 
-        /**
-         * Re-create live preview style element after iframe navigation.
-         * Lazy-requires css-preview-manager (same circular dep reason as _resetLivePreview).
-         * @private
-         */
         _recreateLivePreviewStyle: function() {
             require(['Swissup_BreezeThemeEditor/js/editor/panel/css-preview-manager'], function(pm) {
                 pm.recreateLivePreviewStyle();
@@ -355,60 +232,15 @@ define([
         },
 
         /**
-         * Inject publication CSS as <style id="bte-publication-css"> element.
-         * Single-element strategy: always remove previous and insert fresh.
-         * Inserted AFTER draft but BEFORE live-preview to maintain cascade order:
-         *   published < draft < publication < live-preview
-         * @private
          * @param {String} css
+         * @private
          */
         _injectPublicationStyle: function(css) {
-            var doc = this._getCurrentIframeDoc();
-            if (!doc) {
-                log.error('CSS Manager: iframe document not available');
-                return;
-            }
-
-            // Remove existing publication style first
-            this._removePublicationStyle();
-
-            var $publicationStyle = $('<style>', {
-                id: 'bte-publication-css',
-                type: 'text/css',
-                media: 'all'
-            }).text(css);
-
-            // Insert BEFORE live-preview (highest priority) if it exists,
-            // otherwise AFTER draft, otherwise AFTER published.
-            var $livePreview = $(doc).find('#bte-live-preview');
-            var $draftStyle  = $(doc).find('#bte-theme-css-variables-draft');
-            var $publishedStyle = $(doc).find('#bte-theme-css-variables');
-
-            if ($livePreview.length) {
-                $livePreview.before($publicationStyle);
-                log.info('CSS Manager: Publication CSS injected before #bte-live-preview');
-            } else if ($draftStyle.length) {
-                $draftStyle.after($publicationStyle);
-                log.info('CSS Manager: Publication CSS injected after draft');
-            } else if ($publishedStyle.length) {
-                $publishedStyle.after($publicationStyle);
-                log.info('CSS Manager: Publication CSS injected after published');
-            } else {
-                $(doc.head).append($publicationStyle);
-                log.warn('CSS Manager: Publication CSS appended to head (no anchor found)');
-            }
+            PreviewBridge.send('style.upsert', { id: PUBLICATION_STYLE_ID, css: css, enabled: true });
         },
 
-        /**
-         * Remove publication CSS element from iframe DOM.
-         * @private
-         */
         _removePublicationStyle: function() {
-            var doc = this._getCurrentIframeDoc();
-            if (doc) {
-                $(doc).find('#bte-publication-css').remove();
-                log.info('CSS Manager: Publication CSS removed');
-            }
+            PreviewBridge.send('style.remove', { id: PUBLICATION_STYLE_ID });
         },
 
         /**
@@ -423,10 +255,8 @@ define([
         switchTo: function(status, publicationId, ctx) {
             log.info('CSS Manager: Switching to ' + status + ' ' + (publicationId || ''));
             
-            var doc = this._getCurrentIframeDoc();
-            
-            if ((!scopeManager.getScopeId() && scopeManager.getScope() !== 'default') || !doc) {
-                log.error('CSS Manager not initialized or iframe document not available');
+            if (!scopeManager.getScopeId() && scopeManager.getScope() !== 'default') {
+                log.error('CSS Manager not initialized');
                 return Promise.reject(new Error('CSS Manager not initialized'));
             }
             
@@ -440,10 +270,7 @@ define([
             // the result (stale-closure guard below).
             var effectiveScope   = (ctx && ctx.scope)   || scopeManager.getScope();
             var effectiveScopeId = (ctx && ctx.scopeId != null) ? ctx.scopeId : scopeManager.getScopeId();
-            
-            // Get style elements from current iframe document
-            var $publishedStyle = $(doc).find('#bte-theme-css-variables');
-            var $draftStyle = $(doc).find('#bte-theme-css-variables-draft');
+
             
             var self = this;
             
@@ -463,29 +290,17 @@ define([
                             if (response && response.getThemeEditorCss) {
                                 var css = response.getThemeEditorCss.css || '';
 
-                                // Create or update draft style element directly
-                                $draftStyle = $(self._getCurrentIframeDoc()).find('#bte-theme-css-variables-draft');
-                                if (!$draftStyle.length) {
-                                    $draftStyle = $('<style>', {
-                                        id: 'bte-theme-css-variables-draft',
-                                        type: 'text/css',
-                                        media: 'not all',
-                                        disabled: true
-                                    });
-                                    var $anchor = $(self._getCurrentIframeDoc()).find('#bte-theme-css-variables');
-                                    if ($anchor.length) {
-                                        $anchor.after($draftStyle);
-                                    } else {
-                                        $(self._getCurrentIframeDoc().head).append($draftStyle);
-                                    }
-                                }
-                                $draftStyle.text(css);
-                                $draftStyle.attr('data-scope-id', effectiveScopeId);
-                                $draftStyle.attr('data-created-by', 'editor/css-manager');
-                                
-                                // Enable draft; published stays enabled (draft is inserted after it in DOM,
-                                // so CSS cascade gives draft priority without disabling published)
-                                self._enableStyle($draftStyle);
+                                // Published stays enabled: the agent keeps the draft after it,
+                                // so the cascade already gives the draft priority.
+                                PreviewBridge.send('style.upsert', {
+                                    id: DRAFT_STYLE_ID,
+                                    css: css,
+                                    attrs: {
+                                        'data-scope-id': effectiveScopeId,
+                                        'data-created-by': 'editor/css-manager'
+                                    },
+                                    enabled: true
+                                });
 
                                 // Remove publication CSS
                                 self._removePublicationStyle();
@@ -506,11 +321,11 @@ define([
                         
                 case PUBLICATION_STATUS.PUBLISHED:
                     // Use existing published style from PHP template
-                    self._enableStyle($publishedStyle);
-                    self._disableStyle($draftStyle);
+                    self._toggleStyle(PUBLISHED_STYLE_ID, true);
+                    self._toggleStyle(DRAFT_STYLE_ID, false);
 
                     // Disable live preview and clear unsaved changes
-                    self._disableStyle($(doc).find('#bte-live-preview'));
+                    self._toggleStyle(LIVE_PREVIEW_STYLE_ID, false);
                     self._resetLivePreview();
 
                     // Remove publication CSS
@@ -539,10 +354,10 @@ define([
                                 var css = response.getThemeEditorCss.css || '';
 
                                 // Disable draft; published stays enabled (cascade order)
-                                self._disableStyle($draftStyle);
+                                self._toggleStyle(DRAFT_STYLE_ID, false);
 
                                 // Disable live preview and clear unsaved changes
-                                self._disableStyle($(self._getCurrentIframeDoc()).find('#bte-live-preview'));
+                                self._toggleStyle(LIVE_PREVIEW_STYLE_ID, false);
                                 self._resetLivePreview();
 
                                 // Inject publication CSS (single-element strategy, removes previous)
@@ -606,11 +421,12 @@ define([
                                response.getThemeEditorCss &&
                                response.getThemeEditorCss.css) || '';
 
-                    var doc = self._getCurrentIframeDoc();
-                    var $publishedStyle = doc ? $(doc).find('#bte-theme-css-variables') : null;
-
-                    if ($publishedStyle && $publishedStyle.length) {
-                        $publishedStyle.text(css || ':root {}');
+                    if (PreviewBridge.hasStyle(PUBLISHED_STYLE_ID)) {
+                        PreviewBridge.send('style.upsert', {
+                            id: PUBLISHED_STYLE_ID,
+                            css: css || ':root {}',
+                            ifExists: true
+                        });
                         log.info('CSS Manager: Published CSS refreshed in iframe');
                     } else {
                         log.warn('CSS Manager: #bte-theme-css-variables not found, cannot refresh');
@@ -642,11 +458,12 @@ define([
                                response.getThemeEditorCss &&
                                response.getThemeEditorCss.css) || '';
 
-                    var doc = self._getCurrentIframeDoc();
-                    var $draftStyle = doc ? $(doc).find('#bte-theme-css-variables-draft') : null;
-
-                    if ($draftStyle && $draftStyle.length) {
-                        $draftStyle.text(css || ':root {}');
+                    if (PreviewBridge.hasStyle(DRAFT_STYLE_ID)) {
+                        PreviewBridge.send('style.upsert', {
+                            id: DRAFT_STYLE_ID,
+                            css: css || ':root {}',
+                            ifExists: true
+                        });
                         log.info('CSS Manager: Draft CSS refreshed in iframe after discard');
                     } else {
                         log.info('CSS Manager: #bte-theme-css-variables-draft not found, falling back to switchTo(DRAFT)');

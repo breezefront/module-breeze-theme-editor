@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace Swissup\BreezeThemeEditor\ViewModel\Toolbar;
 
 use Magento\Backend\App\Area\FrontNameResolver;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Url\DecoderInterface;
 use Magento\Framework\Url\EncoderInterface;
 use Magento\Framework\UrlInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
@@ -117,18 +119,78 @@ class ToolbarUrlProvider
     /**
      * Get GraphQL endpoint URL (frontend endpoint, not admin-prefixed).
      *
+     * Built on the origin the admin page is served from, never on the store
+     * being edited: the editor controller makes that store current, and a store
+     * view on another domain would turn every editor request into a cross-origin
+     * one that CORS blocks. The store travels in the `Store` header instead.
+     *
      * @return string
      */
     public function getGraphqlEndpoint(): string
     {
+        if ($this->request instanceof HttpRequest) {
+            $baseUrl = (string)$this->request->getDistroBaseUrl();
+            if ($baseUrl !== '' && $baseUrl !== '/') {
+                return rtrim($baseUrl, '/') . '/graphql';
+            }
+        }
+
         try {
-            $baseUrl = $this->storeManager->getStore()->getBaseUrl(
+            $baseUrl = $this->storeManager->getStore(Store::ADMIN_CODE)->getBaseUrl(
                 UrlInterface::URL_TYPE_WEB
             );
             return rtrim($baseUrl, '/') . '/graphql';
         } catch (\Exception $e) {
             return '/graphql';
         }
+    }
+
+    /**
+     * Origins a preview page may announce itself from: every store view's base
+     * URL (secure and unsecure) and the admin origin.
+     *
+     * @return string[]
+     */
+    public function getPreviewOrigins(): array
+    {
+        $origins = [];
+
+        try {
+            foreach ($this->storeManager->getStores() as $store) {
+                foreach ([false, true] as $secure) {
+                    $origins[] = $this->toOrigin($store->getBaseUrl(UrlInterface::URL_TYPE_WEB, $secure));
+                }
+            }
+        } catch (\Exception $e) {
+            $origins = [];
+        }
+
+        if ($this->request instanceof HttpRequest) {
+            $origins[] = $this->toOrigin((string)$this->request->getDistroBaseUrl());
+        }
+
+        return array_values(array_unique(array_filter($origins)));
+    }
+
+    /**
+     * @param string $url
+     * @return string
+     */
+    private function toOrigin(string $url): string
+    {
+        $parts = parse_url($url);
+        if (empty($parts['scheme']) || empty($parts['host'])) {
+            return '';
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $origin = $scheme . '://' . strtolower($parts['host']);
+        $port = $parts['port'] ?? null;
+        if ($port && !($scheme === 'https' && $port === 443) && !($scheme === 'http' && $port === 80)) {
+            $origin .= ':' . $port;
+        }
+
+        return $origin;
     }
 
     /**

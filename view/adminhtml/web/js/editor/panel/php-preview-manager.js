@@ -8,8 +8,10 @@
  * cannot update these values. Instead this module:
  *
  *   1. Accumulates pending changes in memory.
- *   2. Writes them as JSON to the `bte_php_preview` cookie (JS-writable,
- *      SameSite=Lax) so PHP can read them on the next request.
+ *   2. Puts them as JSON into the `bte_php_preview` query parameter of the
+ *      preview URL; PHP honours it only on an authorised preview request.
+ *      A URL rather than a cookie because the preview may be on another
+ *      domain, where admin cookies never arrive.
  *   3. Debounces 800 ms (Shopify-style) then soft-reloads the iframe.
  *   4. Shows a spinner overlay on the iframe during the reload.
  *   5. After the iframe loads, hides the spinner and asks
@@ -27,14 +29,13 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper',
     'Swissup_BreezeThemeEditor/js/editor/utils/bsync',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
-    'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager'
-], function ($, IframeHelper, Bsync, Logger, ConfigManager) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
+], function ($, IframeHelper, Bsync, Logger, PreviewBridge) {
     'use strict';
 
     var log = Logger.for('panel/php-preview-manager');
 
-    var COOKIE_NAME   = 'bte_php_preview';
-    var TOKEN_COOKIE  = 'bte_php_preview_token';
+    var PREVIEW_PARAM = 'bte_php_preview';
     var DEBOUNCE_MS   = 800;
     var SPINNER_ID    = 'bte-php-preview-spinner';
     var IFRAME_SEL    = '#bte-iframe';
@@ -46,31 +47,46 @@ define([
     // ─── Private helpers ────────────────────────────────────────────────────
 
     /**
-     * Write all pending overrides into the JS-writable cookie.
+     * Current preview URL with the pending overrides in it (or without the
+     * parameter when there are none).
+     *
+     * @returns {String|null}
      * @private
      */
-    function writeCookie() {
-        var json = JSON.stringify(pendingChanges);
-        document.cookie =
-            COOKIE_NAME + '=' + encodeURIComponent(json) +
-            '; path=/; SameSite=Lax';
+    function buildPreviewUrl() {
+        var current = PreviewBridge.getUrl();
+        var url;
 
-        // The storefront ignores the overrides without this signed token (issued by PHP to the admin).
-        var token = ConfigManager.get().phpPreviewToken;
-        if (token) {
-            document.cookie = TOKEN_COOKIE + '=' + encodeURIComponent(token) + '; path=/; SameSite=Lax';
+        if (!current) {
+            return null;
         }
-        log.debug('bte_php_preview cookie written: ' + json);
+        try {
+            url = new URL(current);
+        } catch (e) {
+            return null;
+        }
+
+        if (Object.keys(pendingChanges).length) {
+            url.searchParams.set(PREVIEW_PARAM, JSON.stringify(pendingChanges));
+        } else {
+            url.searchParams.delete(PREVIEW_PARAM);
+        }
+
+        return url.toString();
     }
 
     /**
-     * Remove the cookie (max-age=0).
+     * @param {String} url
      * @private
      */
-    function clearCookie() {
-        document.cookie = COOKIE_NAME + '=; path=/; max-age=0; SameSite=Lax';
-        document.cookie = TOKEN_COOKIE + '=; path=/; max-age=0; SameSite=Lax';
-        log.debug('bte_php_preview cookie cleared');
+    function navigate(url) {
+        var iframeWin = IframeHelper.getWindow();
+
+        if (iframeWin) {
+            iframeWin.location.href = url;
+        } else {
+            $(IFRAME_SEL).attr('src', url);
+        }
     }
 
     /**
@@ -105,17 +121,16 @@ define([
      * @private
      */
     function executeReload() {
-        var iframeWin = IframeHelper.getWindow();
+        var url = buildPreviewUrl();
 
-        if (!iframeWin) {
-            log.warn('PhpPreviewManager: iframe window not available, skipping reload');
+        if (!url) {
+            log.warn('PhpPreviewManager: preview URL not known yet, skipping reload');
             hideSpinner();
             reloading = false;
             return;
         }
 
-        var currentUrl = iframeWin.location.href;
-        log.info('PhpPreviewManager: reloading iframe for PHP preview — ' + currentUrl);
+        log.info('PhpPreviewManager: reloading iframe for PHP preview — ' + url);
 
         reloading = true;
 
@@ -135,8 +150,7 @@ define([
             });
         });
 
-        // Trigger the reload
-        iframeWin.location.href = currentUrl;
+        navigate(url);
     }
 
     // ─── Public API ─────────────────────────────────────────────────────────
@@ -154,7 +168,6 @@ define([
             pendingChanges[path] = value;
             log.debug('PhpPreviewManager.scheduleReload: ' + path + ' = ' + value);
 
-            writeCookie();
             showSpinner();
 
             clearTimeout(debounceTimer);
@@ -177,13 +190,19 @@ define([
          * reset (discard all changes), panel close / destroy.
          */
         reset: function () {
-            log.info('PhpPreviewManager.reset: clearing pending changes and cookie');
+            var current = PreviewBridge.getUrl();
+
+            log.info('PhpPreviewManager.reset: clearing pending changes');
             clearTimeout(debounceTimer);
             pendingChanges = {};
             reloading      = false;
-            clearCookie();
             hideSpinner();
             $(IFRAME_SEL).off('load.bte-php-preview');
+
+            // The overrides live in the preview URL, so drop them from the page on show.
+            if (current && current.indexOf(PREVIEW_PARAM + '=') !== -1) {
+                navigate(buildPreviewUrl());
+            }
         }
     };
 });

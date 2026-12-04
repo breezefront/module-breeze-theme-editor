@@ -1,16 +1,9 @@
 /**
  * Iframe Helper for Admin Area
- * 
- * Simple utility to access existing #bte-iframe document and window.
- * Unlike frontend DeviceFrame, this does NOT create iframe - it only provides
- * access to existing iframe created by admin layout.
- * 
- * Admin context:
- * - Iframe created via PHP: <iframe id="bte-iframe" src="/admin/breeze_editor/editor/iframe">
- * - Iframe redirects to frontend with store parameters
- * - Frontend renders #bte-theme-css-variables in <head>
- * - This helper provides access to iframe's document for CSS manipulation
- * - URL synchronization: saves current URL to localStorage and parent window
+ *
+ * Current URL and page type of the #bte-iframe preview, kept in step with the
+ * admin URL and localStorage. The iframe may be on another origin, so page
+ * state comes from the preview agent through utils/dom/preview-bridge.
  */
 define([
     'jquery',
@@ -18,63 +11,30 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/url-builder',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
-    'Swissup_BreezeThemeEditor/js/editor/constants'
-], function ($, StorageHelper, urlBuilder, configManager, Logger, Constants) {
+    'Swissup_BreezeThemeEditor/js/editor/constants',
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager'
+], function ($, StorageHelper, urlBuilder, configManager, Logger, Constants, PreviewBridge, scopeManager) {
     'use strict';
 
     var log = Logger.for('utils/dom/iframe-helper');
 
+    var TOKEN_PARAM = 'bte_preview_token';
+    // Same list the storefront agent carries across in-frame links.
+    var PREVIEW_PARAMS = ['___store', 'preview_theme', 'jstest', TOKEN_PARAM, 'bte_php_preview'];
+
     return {
-        /**
-         * Get iframe document (always fresh from DOM)
-         * Returns null if iframe not found or not accessible
-         * 
-         * @returns {Document|null}
-         */
-        getDocument: function() {
-            var $iframe = $(Constants.SELECTORS.IFRAME);
-            
-            if (!$iframe.length) {
-                log.warn('⚠️ Iframe Helper: ' + Constants.SELECTORS.IFRAME + ' not found in DOM');
-                return null;
-            }
-            
-            try {
-                var iframe = $iframe[0];
-                var doc = iframe.contentDocument || iframe.contentWindow.document;
-                
-                if (!doc) {
-                    log.warn('⚠️ Iframe Helper: Cannot access iframe document');
-                    return null;
-                }
-                
-                return doc;
-            } catch (e) {
-                log.error('❌ Iframe Helper: Failed to access iframe document:', e.message);
-                return null;
-            }
-        },
 
         /**
-         * Get iframe window
-         * Returns null if iframe not found or not accessible
-         * 
+         * Window of the preview iframe. It may be cross-origin: assigning its
+         * location is allowed, reading anything from it is not.
+         *
          * @returns {Window|null}
          */
         getWindow: function() {
-            var $iframe = $(Constants.SELECTORS.IFRAME);
-            
-            if (!$iframe.length) {
-                log.warn('⚠️ Iframe Helper: ' + Constants.SELECTORS.IFRAME + ' not found in DOM');
-                return null;
-            }
-            
-            try {
-                return $iframe[0].contentWindow;
-            } catch (e) {
-                log.error('❌ Iframe Helper: Failed to access iframe window:', e.message);
-                return null;
-            }
+            var iframe = this.getIframe();
+
+            return iframe ? iframe.contentWindow : null;
         },
 
         /**
@@ -88,12 +48,179 @@ define([
         },
 
         /**
-         * Check if iframe is ready (document accessible)
-         * 
          * @returns {Boolean}
          */
         isReady: function() {
-            return this.getDocument() !== null;
+            return PreviewBridge.isReady();
+        },
+
+        /**
+         * Full URL of the page the preview shows, as its agent last reported it.
+         *
+         * Read this instead of iframe.contentWindow.location: the preview may be
+         * on another origin, where that read throws.
+         *
+         * @returns {String|null}
+         */
+        getPreviewUrl: function() {
+            return PreviewBridge.getUrl();
+        },
+
+        /**
+         * Origin of the page the preview shows: the postMessage target for code
+         * that talks to the storefront. Not iframe.src, which keeps the admin
+         * action URL after in-frame navigation.
+         *
+         * @returns {String|null}
+         */
+        getPreviewOrigin: function() {
+            return PreviewBridge.getOrigin();
+        },
+
+        /**
+         * Add the params every preview page needs to a storefront URL built
+         * elsewhere (Content Builder, Layout Builder): the store and the signed
+         * preview token. Without the token the page gets no editor agent, and a
+         * storefront on another domain refuses to be framed by the admin.
+         *
+         * Values come from the page the preview shows now. Before any page has
+         * reported itself (a builder opening its own page first), the token
+         * issued with the admin page and the selected store are used instead.
+         * Params the URL already has are kept.
+         *
+         * @param {String} url
+         * @returns {String}
+         */
+        withPreviewParams: function(url) {
+            var current = PreviewBridge.getUrl();
+            var source;
+            var target;
+
+            if (!url) {
+                return url;
+            }
+            try {
+                source = current ? new URL(current).searchParams : this._fallbackParams();
+                target = new URL(url, current || window.location.href);
+            } catch (e) {
+                return url;
+            }
+
+            PREVIEW_PARAMS.forEach(function(name) {
+                if (source.has(name) && !target.searchParams.has(name)) {
+                    target.searchParams.set(name, source.get(name));
+                }
+            });
+
+            return target.toString();
+        },
+
+        /**
+         * @returns {URLSearchParams}
+         * @private
+         */
+        _fallbackParams: function() {
+            var params = new URLSearchParams();
+            var token = configManager.get().previewToken;
+            var storeCode = scopeManager.getStoreCode('');
+
+            if (storeCode) {
+                params.set('___store', storeCode);
+            }
+            if (token) {
+                params.set(TOKEN_PARAM, token);
+            }
+
+            return params;
+        },
+
+        /**
+         * Reload the preview page. A cross-origin page cannot be reload()ed
+         * from here, but assigning its URL is allowed; the fragment is dropped,
+         * since assigning a URL that differs only by #hash just scrolls.
+         * Falls back to re-requesting the iframe src when no URL is known.
+         */
+        reloadPreview: function() {
+            var iframe = this.getIframe();
+            var url = PreviewBridge.getUrl();
+
+            if (!iframe) {
+                return;
+            }
+            try {
+                iframe.contentWindow.location.reload();
+                return;
+            } catch (e) {
+                // cross-origin preview, handled below
+            }
+            if (url) {
+                iframe.contentWindow.location.href = url.split('#')[0];
+            } else {
+                iframe.src = iframe.src; // eslint-disable-line no-self-assign
+            }
+        },
+
+        /**
+         * Resolves once a preview page has announced itself.
+         *
+         * @returns {Promise}
+         */
+        whenPreviewReady: function() {
+            return PreviewBridge.whenReady();
+        },
+
+        /**
+         * postMessage to the preview page, addressed to its origin only — never
+         * '*', which would hand the message to whatever site the preview has
+         * navigated to.
+         *
+         * @param {Object} message
+         * @returns {Boolean} False while the page's origin is not known yet.
+         */
+        postToPreview: function(message) {
+            var iframe = this.getIframe();
+            var origin = this._currentPreviewOrigin();
+
+            if (!iframe || !iframe.contentWindow || !origin) {
+                return false;
+            }
+            iframe.contentWindow.postMessage(message, origin);
+
+            return true;
+        },
+
+        /**
+         * Whether a message event came from the page the preview shows.
+         *
+         * @param {MessageEvent} event
+         * @returns {Boolean}
+         */
+        isFromPreview: function(event) {
+            var iframe = this.getIframe();
+
+            return !!iframe
+                && event.source === iframe.contentWindow
+                && event.origin === this._currentPreviewOrigin();
+        },
+
+        /**
+         * Same-origin pages are read directly; a cross-origin one is known only
+         * from its agent's announcement.
+         *
+         * @returns {String|null}
+         * @private
+         */
+        _currentPreviewOrigin: function() {
+            var iframe = this.getIframe();
+            var origin = null;
+
+            try {
+                origin = iframe && iframe.contentWindow.location.origin;
+            } catch (e) {
+                origin = null;
+            }
+
+            return origin && origin !== 'null' ? origin : PreviewBridge.getOrigin();
         },
 
         /**
@@ -132,12 +259,11 @@ define([
          */
         getCurrentUrl: function() {
             try {
-                var iframeWindow = this.getWindow();
-                if (!iframeWindow) {
+                var url = PreviewBridge.getUrl();
+                if (!url) {
                     return null;
                 }
-                
-                var url = iframeWindow.location.href;
+
                 var urlObj = new URL(url);
                 var path = urlObj.pathname + urlObj.search + urlObj.hash;
 
@@ -149,7 +275,7 @@ define([
                 
                 return path;
             } catch(e) {
-                log.warn('⚠️ Iframe Helper: Cannot get current URL (cross-origin)');
+                log.warn('⚠️ Iframe Helper: Cannot parse current preview URL');
                 return null;
             }
         },
@@ -157,10 +283,11 @@ define([
         /**
          * Extract clean path from iframe URL (remove system parameters)
          *
-         * Removes ___store, preview_theme and jstest, and every editor preview
-         * param of the two builders (bcb_*, blb_*) — the whole prefix rather
-         * than a list of names, because Content Builder keeps adding params
-         * that pin one previewed value (blb_header_layout, blb_header_overlay_*)
+         * Removes ___store, preview_theme and jstest, the editor's own bte_*
+         * preview params, and every editor preview param of the two builders
+         * (bcb_*, blb_*) — the whole prefix rather than a list of names,
+         * because Content Builder keeps adding params that pin one previewed
+         * value (blb_header_layout, blb_header_overlay_*)
          * and a remembered URL must not pin any of them: the panel rebuilds
          * them from the draft when it reactivates, so a stale one would reopen
          * the preview showing a state nobody chose.
@@ -182,6 +309,7 @@ define([
             // Remove system parameters
             var cleanUrl = url
                 .replace(/([?&])(?:___store|preview_theme|jstest)=[^&]*/g, '$1')
+                .replace(/([?&])bte_[^=&]*=[^&]*/g, '$1')
                 .replace(/([?&])(?:bcb|blb)_[^=&]*=[^&]*/g, '$1')
                 .replace(/&{2,}/g, '&')
                 .replace(/\?&/, '?')
@@ -266,13 +394,7 @@ define([
          */
         detectPageTypeFromBody: function() {
             try {
-                var doc = this.getDocument();
-                if (!doc || !doc.body) {
-                    log.warn('⚠️ Iframe Helper: Cannot detect page type - iframe body not accessible');
-                    return null;
-                }
-                
-                var bodyClasses = doc.body.className;
+                var bodyClasses = PreviewBridge.getBodyClass();
                 if (!bodyClasses) {
                     log.warn('⚠️ Iframe Helper: Cannot detect page type - body has no classes');
                     return null;
@@ -313,57 +435,40 @@ define([
         },
 
         /**
-         * Start URL synchronization (both localStorage and parent URL)
-         * Also detects page type from body classes and updates page-selector
-         * 
-         * Checks every 500ms for:
-         * - URL changes → saves to localStorage + syncs to parent URL
-         * - Page type changes → triggers bte:pageTypeChanged event
-         * 
-         * Call this once during toolbar initialization
-         * 
-         * @returns {Number} - Interval ID (can be used to stop with clearInterval)
+         * Keep localStorage, the admin URL and the page selector in step with the
+         * page the preview shows. Driven by the preview agent's ready/location events.
          */
         startUrlSync: function() {
             var self = this;
             var lastUrl = '';
             var lastPageType = '';
-            
-            var intervalId = setInterval(function() {
+
+            function sync() {
                 var currentUrl = self.getCurrentUrl();
-                
-                if (currentUrl && currentUrl !== lastUrl) {
-                    lastUrl = currentUrl;
-                    
-                    // Save URL to localStorage
-                    self.saveCurrentUrl();
-                    
-                    // Sync URL to parent window
-                    self.syncUrlToParent();
-                    
-                    // Detect page type from body classes
-                    var pageType = self.detectPageTypeFromBody();
-                    
-                    // Only update if page type changed and is valid
-                    if (pageType && pageType !== lastPageType) {
-                        lastPageType = pageType;
-                        
-                        // Save page type to localStorage
-                        StorageHelper.setCurrentPageId(pageType);
-                        
-                        // Trigger event for page-selector to update
-                        $(document).trigger('bte:pageTypeChanged', {
-                            url: self.extractPath(currentUrl),
-                            pageType: pageType
-                        });
-                        
-                        log.info('🔄 Iframe Helper: Page type changed to:', pageType);
-                    }
+
+                if (!currentUrl || currentUrl === lastUrl) {
+                    return;
                 }
-            }, 500);
-            
-            log.info('🔄 Iframe Helper: URL sync started (interval: ' + intervalId + ')');
-            return intervalId;
+                lastUrl = currentUrl;
+                self.saveCurrentUrl();
+                self.syncUrlToParent();
+
+                var pageType = self.detectPageTypeFromBody();
+                if (pageType && pageType !== lastPageType) {
+                    lastPageType = pageType;
+                    StorageHelper.setCurrentPageId(pageType);
+                    $(document).trigger('bte:pageTypeChanged', {
+                        url: self.extractPath(currentUrl),
+                        pageType: pageType
+                    });
+                    log.info('🔄 Iframe Helper: Page type changed to:', pageType);
+                }
+            }
+
+            PreviewBridge.on('ready', sync);
+            PreviewBridge.on('location', sync);
+            sync();
+            log.info('🔄 Iframe Helper: URL sync started');
         }
     };
 });
