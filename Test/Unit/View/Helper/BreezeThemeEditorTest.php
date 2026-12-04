@@ -13,6 +13,7 @@ use Swissup\BreezeThemeEditor\Model\Data\ScopeFactory;
 use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
 use Swissup\BreezeThemeEditor\Model\Provider\StatusProvider;
+use Swissup\BreezeThemeEditor\Model\Service\ValidationService;
 use Swissup\BreezeThemeEditor\Model\Service\ValueInheritanceResolver;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
@@ -32,6 +33,10 @@ class BreezeThemeEditorTest extends TestCase
     private bool $previewActive = false;
     private array $params = [];
     private HttpResponse $response;
+    private ValidationService $validationService;
+    /** @var array<string, string> field path => validation error */
+    private array $invalidFields = [];
+    private bool $storeIsSetUp = false;
     private BreezeThemeEditor $helper;
 
     protected function setUp(): void
@@ -51,6 +56,10 @@ class BreezeThemeEditorTest extends TestCase
             fn ($name) => $name === 'Sec-Fetch-Dest' ? $this->fetchDest : false
         );
         $this->response     = $this->createMock(HttpResponse::class);
+        $this->validationService = $this->createMock(ValidationService::class);
+        $this->validationService->method('validateValue')->willReturnCallback(
+            fn ($themeId, $section, $field) => $this->invalidFields[$section . '/' . $field] ?? null
+        );
 
         $this->helper = new BreezeThemeEditor(
             $this->storeManager,
@@ -61,7 +70,8 @@ class BreezeThemeEditorTest extends TestCase
             $this->statusProvider,
             $this->agentContext,
             $this->request,
-            $this->response
+            $this->response,
+            $this->validationService
         );
     }
 
@@ -352,6 +362,56 @@ class BreezeThemeEditorTest extends TestCase
         $this->assertSame('hello', $this->helper->get('php_test/text_value'));
     }
 
+    /**
+     * @test
+     */
+    public function testOverrideRejectedByFieldValidationFallsBackToDb(): void
+    {
+        $this->signIn();
+        $this->invalidFields['php_test/number_value'] = 'Value must be a number';
+        $this->params['bte_php_preview'] = json_encode(['php_test/number_value' => 'abc']);
+
+        $this->statusProvider->method('getStatusId')->willReturn(2);
+        $this->valueInheritanceResolver->method('resolveSingleValue')
+            ->willReturn(['value' => '12', 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => 0]);
+        $this->response->expects($this->never())->method('setNoCacheHeaders');
+
+        $this->assertSame('12', $this->helper->get('php_test/number_value'));
+    }
+
+    /**
+     * @test
+     */
+    public function testOverrideWithMarkupFallsBackToDb(): void
+    {
+        $this->signIn();
+        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => '<img src=x onerror=alert(1)>']);
+
+        $this->statusProvider->method('getStatusId')->willReturn(2);
+        $this->valueInheritanceResolver->method('resolveSingleValue')
+            ->willReturn(['value' => 'hello', 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => 0]);
+
+        $this->assertSame('hello', $this->helper->get('php_test/text_value'));
+    }
+
+    /**
+     * @test
+     */
+    public function testOverridesAreValidatedOncePerRequest(): void
+    {
+        $this->signIn();
+        $this->params['bte_php_preview'] = json_encode(['php_test/a' => '1', 'php_test/b' => '2']);
+
+        $this->validationService->expects($this->exactly(2))->method('validateValue');
+        $this->statusProvider->method('getStatusId')->willReturn(2);
+        $this->valueInheritanceResolver->method('resolveSingleValue')
+            ->willReturn(['value' => null, 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => -1]);
+
+        $this->helper->get('php_test/a');
+        $this->helper->get('php_test/b');
+        $this->helper->get('php_test/missing');
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -359,10 +419,16 @@ class BreezeThemeEditorTest extends TestCase
     private function signIn(): void
     {
         $this->previewActive = true;
+        $this->setupStore(1, 42);
     }
 
     private function setupStore(int $storeId, int $themeId): void
     {
+        if ($this->storeIsSetUp) {
+            return;
+        }
+        $this->storeIsSetUp = true;
+
         $store = $this->createMock(Store::class);
         $store->method('getId')->willReturn($storeId);
         $this->storeManager->method('getStore')->willReturn($store);
