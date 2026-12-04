@@ -2295,6 +2295,18 @@ class CssGeneratorTest extends TestCase
         );
     }
 
+    public function testDraftCssUsesOnlyTheGivenAdminsDrafts(): void
+    {
+        $this->statusProviderMock->method('getStatusId')->willReturnMap([['DRAFT', 1], ['PUBLISHED', 2]]);
+        $this->configProviderMock->method('getConfigurationWithInheritance')->willReturn(['sections' => []]);
+        $this->valueInheritanceResolverMock->expects($this->once())
+            ->method('resolveAllValuesWithFallback')
+            ->with(1, $this->scope, 1, 2, 7)
+            ->willReturn([]);
+
+        $this->cssGenerator->generate(1, $this->scope, 'DRAFT', 7);
+    }
+
     /**
      * Test 47: DRAFT — value saved at default/0 scope (PUBLISHED status) is inherited by stores/1.
      *
