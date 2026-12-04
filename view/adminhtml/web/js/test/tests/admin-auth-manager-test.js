@@ -14,14 +14,18 @@ define([
     
     return TestFramework.suite('Admin Auth Manager', {
         /**
-         * Test 1: Verify Bearer token exists in bte.global.admin_token
+         * Test 1: Verify Bearer token is in config, not in browser storage
          */
-        'should have Bearer token in storage': function() {
-            var token = StorageHelper.getGlobalItem('admin_token');
-            this.assertNotNull(token, 'Bearer token should exist in bte.global.admin_token');
+        'should have Bearer token in config only': function() {
+            var token = ConfigManager.get().token;
+            this.assertNotNull(token, 'Bearer token should exist in config');
             this.assertTrue(token.length > 0, 'Token should not be empty');
-            
-            console.log('✅ Bearer token found:', token.substring(0, 20) + '...');
+            this.assertNull(
+                StorageHelper.getGlobalItem('admin_token'),
+                'Bearer token must not be persisted in localStorage'
+            );
+
+            console.log('✅ Bearer token found in config');
         },
         
         /**
@@ -131,20 +135,15 @@ define([
         },
         
         /**
-         * Test 6: Verify token persists across sessions
+         * Test 6: GraphQL client reads the token from config
          */
-        'should persist token in storage': function() {
-            var token = StorageHelper.getGlobalItem('admin_token');
-            this.assertNotNull(token, 'Token should exist initially');
-            
-            // Store original token
-            var originalToken = token;
-            
-            // Simulate token retrieval by GraphQL client
-            var retrievedToken = GraphQLClient._getToken();
-            
-            this.assertEquals(retrievedToken, originalToken, 'Retrieved token should match stored token');
-            console.log('✅ Token persistence verified');
+        'should read token from config': function() {
+            this.assertEquals(
+                GraphQLClient._getToken(),
+                ConfigManager.get().token,
+                'Client token should match config token'
+            );
+            console.log('✅ Token read from config');
         },
         
         /**

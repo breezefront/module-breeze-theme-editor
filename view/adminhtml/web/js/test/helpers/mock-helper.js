@@ -6,7 +6,11 @@
  * 
  * ADMIN-SPECIFIC: Works with Bearer token authentication
  */
-define(['jquery', 'Swissup_BreezeThemeEditor/js/graphql/client'], function($, GraphQLClient) {
+define([
+    'jquery',
+    'Swissup_BreezeThemeEditor/js/graphql/client',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager'
+], function($, GraphQLClient, ConfigManager) {
     'use strict';
     
     var MockHelper = {
@@ -224,12 +228,7 @@ define(['jquery', 'Swissup_BreezeThemeEditor/js/graphql/client'], function($, Gr
          * @returns {String|null}
          */
         getAdminToken: function() {
-            try {
-                var obj = JSON.parse(localStorage.getItem('bte')) || {};
-                return (obj.global && obj.global.admin_token) || null;
-            } catch (e) {
-                return null;
-            }
+            return ConfigManager.get().token || null;
         },
         
         /**

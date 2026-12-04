@@ -8,9 +8,8 @@
 define([
     'Swissup_BreezeThemeEditor/js/test/test-framework',
     'Swissup_BreezeThemeEditor/js/graphql/client',
-    'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager',
-    'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper'
-], function (TestFramework, GraphQLClient, ConfigManager, StorageHelper) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager'
+], function (TestFramework, GraphQLClient, ConfigManager) {
     'use strict';
 
     return TestFramework.suite('GraphQL Client — 401 handling', {
@@ -188,42 +187,6 @@ define([
                 'Bearer WWW-Authenticate should not trigger htaccess path'
             );
             this.assertStringContains(thrown.message, 'reload', 'Generic error should mention page reload');
-        },
-
-        '_handleError 401 clears admin_token from storage': function () {
-            StorageHelper.setGlobalItem('admin_token', 'test-token-value');
-
-            try {
-                GraphQLClient._handleError({
-                    status: 401,
-                    statusText: 'Unauthorized',
-                    responseText: '',
-                    wwwAuthenticate: ''
-                });
-            } catch (e) {
-                // expected
-            }
-
-            var token = StorageHelper.getGlobalItem('admin_token');
-            this.assertNull(token, 'Token should be cleared from storage on 401');
-        },
-
-        '_handleError 401 htaccess also clears admin_token from storage': function () {
-            StorageHelper.setGlobalItem('admin_token', 'test-token-value');
-
-            try {
-                GraphQLClient._handleError({
-                    status: 401,
-                    statusText: 'Unauthorized',
-                    responseText: '',
-                    wwwAuthenticate: 'Basic realm="Admin"'
-                });
-            } catch (e) {
-                // expected
-            }
-
-            var token = StorageHelper.getGlobalItem('admin_token');
-            this.assertNull(token, 'Token should be cleared from storage even on htaccess 401');
         },
 
         '_handleError 401 error has empty graphqlErrors array': function () {
