@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!--
+    Added by Observer\AddPreviewAgentHandle for authorised Theme Editor preview
+    requests only. The block is non-cacheable on purpose: it keeps the response
+    out of the full page cache, so the per-user agent tag and the relaxed frame
+    headers (Plugin\Frontend\PreviewFrameHeaders) never reach a public visitor.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="before.body.end">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="bte.preview.agent"
+                   template="Swissup_BreezeThemeEditor::preview-agent.phtml"
+                   cacheable="false">
+                <arguments>
+                    <argument name="agent_context" xsi:type="object">Swissup\BreezeThemeEditor\Model\Preview\AgentContext</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

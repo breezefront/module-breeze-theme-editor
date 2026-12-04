@@ -8,6 +8,8 @@ use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Url\DecoderInterface;
 use Magento\Framework\UrlInterface;
 use Psr\Log\LoggerInterface;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentToken;
 
 class Iframe extends AbstractEditor implements HttpGetActionInterface
 {
@@ -26,6 +28,8 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
      */
     private $urlDecoder;
 
+    private AgentToken $agentToken;
+
     /**
      * @param \Magento\Backend\App\Action\Context $context
      * @param \Magento\Framework\View\Result\PageFactory $resultPageFactory
@@ -36,6 +40,7 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
      * @param RawFactory $rawResultFactory
      * @param \Magento\Framework\View\Element\BlockFactory $blockFactory
      * @param DecoderInterface $urlDecoder
+     * @param AgentToken $agentToken
      */
     public function __construct(
         \Magento\Backend\App\Action\Context $context,
@@ -46,12 +51,14 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
         LoggerInterface $logger,
         RawFactory $rawResultFactory,
         \Magento\Framework\View\Element\BlockFactory $blockFactory,
-        DecoderInterface $urlDecoder
+        DecoderInterface $urlDecoder,
+        AgentToken $agentToken
     ) {
         parent::__construct($context, $resultPageFactory, $storeManager, $scopeConfig, $backendSession, $logger);
         $this->rawResultFactory = $rawResultFactory;
         $this->blockFactory     = $blockFactory;
         $this->urlDecoder       = $urlDecoder;
+        $this->agentToken       = $agentToken;
     }
 
     /**
@@ -106,6 +113,11 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
                 $frontendUrl .= '&jstest=1';
             }
 
+            $agentToken = $this->issueAgentToken();
+            if ($agentToken !== '') {
+                $frontendUrl .= '&' . AgentContext::PARAM_TOKEN . '=' . rawurlencode($agentToken);
+            }
+
             $this->logger->info(sprintf(
                 '[BTE Iframe] Building URL: store=%d (%s), url=%s',
                 $storeId,
@@ -118,5 +130,26 @@ class Iframe extends AbstractEditor implements HttpGetActionInterface
         }
 
         return $frontendUrl;
+    }
+
+    /**
+     * Sign the origin this admin page is served from into the preview URL.
+     *
+     * @return string
+     */
+    private function issueAgentToken(): string
+    {
+        $user = $this->_auth->getUser();
+        if (!$user || !$user->getId()) {
+            return '';
+        }
+
+        /** @var \Magento\Framework\App\Request\Http $request */
+        $request = $this->getRequest();
+
+        return $this->agentToken->issue(
+            (int)$user->getId(),
+            $request->getScheme() . '://' . $request->getHttpHost(false)
+        );
     }
 }

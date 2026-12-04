@@ -22,4 +22,9 @@
         </arguments>
     </type>
 
+    <type name="Magento\Framework\App\Response\Http">
+        <plugin name="bte_preview_frame_headers"
+                type="Swissup\BreezeThemeEditor\Plugin\Frontend\PreviewFrameHeaders"
+                sortOrder="1000"/>
+    </type>
 </config>
