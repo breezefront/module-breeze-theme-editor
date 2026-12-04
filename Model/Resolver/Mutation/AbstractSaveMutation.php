@@ -12,6 +12,7 @@ use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
 use Swissup\BreezeThemeEditor\Api\Data\ScopeInterface;
 use Swissup\BreezeThemeEditor\Model\Data\ScopeFactory;
 use Swissup\BreezeThemeEditor\Model\Resolver\AbstractMutationResolver;
+use Swissup\BreezeThemeEditor\Api\GraphQL\ValueWriterInterface;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 use Swissup\BreezeThemeEditor\Model\Utility\CssSafety;
 use Magento\Framework\GraphQl\Exception\GraphQlInputException;
@@ -22,7 +23,7 @@ use Magento\Framework\GraphQl\Exception\GraphQlInputException;
  * 
  * Extends AbstractMutationResolver to inherit ACL permission checking (::editor_edit)
  */
-abstract class AbstractSaveMutation extends AbstractMutationResolver
+abstract class AbstractSaveMutation extends AbstractMutationResolver implements ValueWriterInterface
 {
     public function __construct(
         protected ValueRepositoryInterface $valueRepository,
