@@ -12,13 +12,16 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
     'Swissup_BreezeThemeEditor/js/editor/constants',
-    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
-], function ($, StorageHelper, urlBuilder, configManager, Logger, Constants, PreviewBridge) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager'
+], function ($, StorageHelper, urlBuilder, configManager, Logger, Constants, PreviewBridge, scopeManager) {
     'use strict';
 
     var log = Logger.for('utils/dom/iframe-helper');
 
-    var PREVIEW_PARAMS = ['___store', 'jstest', 'bte_preview_token'];
+    var TOKEN_PARAM = 'bte_preview_token';
+    // Same list the storefront agent carries across in-frame links.
+    var PREVIEW_PARAMS = ['___store', 'preview_theme', 'jstest', TOKEN_PARAM, 'bte_php_preview'];
 
     return {
 
@@ -80,8 +83,10 @@ define([
          * preview token. Without the token the page gets no editor agent, and a
          * storefront on another domain refuses to be framed by the admin.
          *
-         * Values are taken from the page the preview shows now; params the URL
-         * already has are kept.
+         * Values come from the page the preview shows now. Before any page has
+         * reported itself (a builder opening its own page first), the token
+         * issued with the admin page and the selected store are used instead.
+         * Params the URL already has are kept.
          *
          * @param {String} url
          * @returns {String}
@@ -91,12 +96,12 @@ define([
             var source;
             var target;
 
-            if (!url || !current) {
+            if (!url) {
                 return url;
             }
             try {
-                source = new URL(current).searchParams;
-                target = new URL(url, current);
+                source = current ? new URL(current).searchParams : this._fallbackParams();
+                target = new URL(url, current || window.location.href);
             } catch (e) {
                 return url;
             }
@@ -108,6 +113,114 @@ define([
             });
 
             return target.toString();
+        },
+
+        /**
+         * @returns {URLSearchParams}
+         * @private
+         */
+        _fallbackParams: function() {
+            var params = new URLSearchParams();
+            var token = configManager.get().previewToken;
+            var storeCode = scopeManager.getStoreCode('');
+
+            if (storeCode) {
+                params.set('___store', storeCode);
+            }
+            if (token) {
+                params.set(TOKEN_PARAM, token);
+            }
+
+            return params;
+        },
+
+        /**
+         * Reload the preview page. A cross-origin page cannot be reload()ed
+         * from here, but assigning its URL is allowed; the fragment is dropped,
+         * since assigning a URL that differs only by #hash just scrolls.
+         * Falls back to re-requesting the iframe src when no URL is known.
+         */
+        reloadPreview: function() {
+            var iframe = this.getIframe();
+            var url = PreviewBridge.getUrl();
+
+            if (!iframe) {
+                return;
+            }
+            try {
+                iframe.contentWindow.location.reload();
+                return;
+            } catch (e) {
+                // cross-origin preview, handled below
+            }
+            if (url) {
+                iframe.contentWindow.location.href = url.split('#')[0];
+            } else {
+                iframe.src = iframe.src; // eslint-disable-line no-self-assign
+            }
+        },
+
+        /**
+         * Resolves once a preview page has announced itself.
+         *
+         * @returns {Promise}
+         */
+        whenPreviewReady: function() {
+            return PreviewBridge.whenReady();
+        },
+
+        /**
+         * postMessage to the preview page, addressed to its origin only — never
+         * '*', which would hand the message to whatever site the preview has
+         * navigated to.
+         *
+         * @param {Object} message
+         * @returns {Boolean} False while the page's origin is not known yet.
+         */
+        postToPreview: function(message) {
+            var iframe = this.getIframe();
+            var origin = this._currentPreviewOrigin();
+
+            if (!iframe || !iframe.contentWindow || !origin) {
+                return false;
+            }
+            iframe.contentWindow.postMessage(message, origin);
+
+            return true;
+        },
+
+        /**
+         * Whether a message event came from the page the preview shows.
+         *
+         * @param {MessageEvent} event
+         * @returns {Boolean}
+         */
+        isFromPreview: function(event) {
+            var iframe = this.getIframe();
+
+            return !!iframe
+                && event.source === iframe.contentWindow
+                && event.origin === this._currentPreviewOrigin();
+        },
+
+        /**
+         * Same-origin pages are read directly; a cross-origin one is known only
+         * from its agent's announcement.
+         *
+         * @returns {String|null}
+         * @private
+         */
+        _currentPreviewOrigin: function() {
+            var iframe = this.getIframe();
+            var origin = null;
+
+            try {
+                origin = iframe && iframe.contentWindow.location.origin;
+            } catch (e) {
+                origin = null;
+            }
+
+            return origin && origin !== 'null' ? origin : PreviewBridge.getOrigin();
         },
 
         /**

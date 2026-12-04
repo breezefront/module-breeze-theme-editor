@@ -13,8 +13,9 @@
 define([
     'jquery',
     'Swissup_BreezeThemeEditor/js/test/test-framework',
-    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
-], function ($, TestFramework, PreviewBridge) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager'
+], function ($, TestFramework, PreviewBridge, configManager) {
     'use strict';
 
     var ORIGIN = 'https://store.test';
@@ -115,6 +116,27 @@ define([
                 this.assertEquals(PreviewBridge.getUrl(), null, 'url untouched');
                 this.assertEquals(env.posted.length, 0, 'nothing posted');
             } finally {
+                tearDown();
+            }
+        },
+
+        'ready from an origin outside previewOrigins is ignored': function () {
+            var env = setUp();
+            var originalGet = configManager.get;
+
+            configManager.get = function () { return { previewOrigins: [ORIGIN] }; };
+            try {
+                fromAgent(env.iframe.contentWindow, 'https://external.example', {
+                    bte: 1,
+                    type: 'ready',
+                    payload: { url: 'https://external.example/' }
+                });
+                this.assertTrue(!PreviewBridge.isReady(), 'external page cannot connect');
+
+                announce(env);
+                this.assertTrue(PreviewBridge.isReady(), 'storefront connects');
+            } finally {
+                configManager.get = originalGet;
                 tearDown();
             }
         },

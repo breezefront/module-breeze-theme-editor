@@ -146,6 +146,54 @@ class ToolbarUrlProvider
     }
 
     /**
+     * Origins a preview page may announce itself from: every store view's base
+     * URL (secure and unsecure) and the admin origin.
+     *
+     * @return string[]
+     */
+    public function getPreviewOrigins(): array
+    {
+        $origins = [];
+
+        try {
+            foreach ($this->storeManager->getStores() as $store) {
+                foreach ([false, true] as $secure) {
+                    $origins[] = $this->toOrigin($store->getBaseUrl(UrlInterface::URL_TYPE_WEB, $secure));
+                }
+            }
+        } catch (\Exception $e) {
+            $origins = [];
+        }
+
+        if ($this->request instanceof HttpRequest) {
+            $origins[] = $this->toOrigin((string)$this->request->getDistroBaseUrl());
+        }
+
+        return array_values(array_unique(array_filter($origins)));
+    }
+
+    /**
+     * @param string $url
+     * @return string
+     */
+    private function toOrigin(string $url): string
+    {
+        $parts = parse_url($url);
+        if (empty($parts['scheme']) || empty($parts['host'])) {
+            return '';
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $origin = $scheme . '://' . strtolower($parts['host']);
+        $port = $parts['port'] ?? null;
+        if ($port && !($scheme === 'https' && $port === 443) && !($scheme === 'http' && $port === 80)) {
+            $origin .= ':' . $port;
+        }
+
+        return $origin;
+    }
+
+    /**
      * Build the iframe preview URL for the editor page.
      *
      * The 'url' path param is encoded with Magento's uenc scheme

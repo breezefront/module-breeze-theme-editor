@@ -361,6 +361,8 @@ class AdminToolbar implements ArgumentInterface
             'adminUrl'        => $this->getAdminUrl(),
             'adminBasePath'   => $this->getAdminBasePath(),
             'graphqlEndpoint' => $this->getGraphqlEndpoint(),
+            'previewToken'    => $this->authProvider->getPreviewToken(),
+            'previewOrigins'  => $this->urlProvider->getPreviewOrigins(),
             'iframeSelector'  => '#bte-iframe',
 
             // ===== Permissions (ACL) =====

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Swissup\BreezeThemeEditor\Test\Unit\View\Helper;
 
-use Magento\Framework\App\RequestInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\Store;
@@ -27,7 +27,8 @@ class BreezeThemeEditorTest extends TestCase
     private ConfigProvider $configProvider;
     private StatusProvider $statusProvider;
     private AgentContext $agentContext;
-    private RequestInterface $request;
+    private HttpRequest $request;
+    private string $fetchDest = 'iframe';
     private bool $previewActive = false;
     private array $params = [];
     private HttpResponse $response;
@@ -44,8 +45,11 @@ class BreezeThemeEditorTest extends TestCase
 
         $this->agentContext = $this->createMock(AgentContext::class);
         $this->agentContext->method('isActive')->willReturnCallback(fn () => $this->previewActive);
-        $this->request = $this->createMock(RequestInterface::class);
+        $this->request = $this->createMock(HttpRequest::class);
         $this->request->method('getParam')->willReturnCallback(fn ($name) => $this->params[$name] ?? null);
+        $this->request->method('getHeader')->willReturnCallback(
+            fn ($name) => $name === 'Sec-Fetch-Dest' ? $this->fetchDest : false
+        );
         $this->response     = $this->createMock(HttpResponse::class);
 
         $this->helper = new BreezeThemeEditor(
@@ -292,6 +296,42 @@ class BreezeThemeEditorTest extends TestCase
         $this->response->expects($this->once())->method('setNoCacheHeaders');
 
         $this->helper->get('php_test/toggle_flag');
+    }
+
+    /**
+     * A copied preview link opened as a page must not show visitors arbitrary values.
+     *
+     * @test
+     */
+    public function testParamOverrideIgnoredOutsideTheEditorFrame(): void
+    {
+        $this->signIn();
+        $this->fetchDest = 'document';
+        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => 'injected']);
+
+        $this->setupStore(1, 42);
+        $this->statusProvider->method('getStatusId')->willReturn(2);
+        $this->valueInheritanceResolver->method('resolveSingleValue')
+            ->willReturn(['value' => 'hello', 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => 0]);
+        $this->response->expects($this->never())->method('setNoCacheHeaders');
+
+        $this->assertSame('hello', $this->helper->get('php_test/text_value'));
+    }
+
+    /**
+     * @test
+     */
+    public function testNonScalarParamOverridesAreDropped(): void
+    {
+        $this->signIn();
+        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => ['nested' => 'x']]);
+
+        $this->setupStore(1, 42);
+        $this->statusProvider->method('getStatusId')->willReturn(2);
+        $this->valueInheritanceResolver->method('resolveSingleValue')
+            ->willReturn(['value' => 'hello', 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => 0]);
+
+        $this->assertSame('hello', $this->helper->get('php_test/text_value'));
     }
 
     /**

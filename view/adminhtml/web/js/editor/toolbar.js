@@ -56,7 +56,9 @@ define([
             adminUrl:        config.adminUrl        || '/admin',
             adminBasePath:   config.adminBasePath   || '/admin/',
             permissions:     config.permissions     || {},
-            activatePanel:   config.activatePanel   || null
+            activatePanel:   config.activatePanel   || null,
+            previewToken:    config.previewToken    || '',
+            previewOrigins:  config.previewOrigins  || []
         });
 
         // Initialize runtime scope/theme state

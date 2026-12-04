@@ -44,6 +44,8 @@
     var lastUrl = '';
     var locationTimer = null;
     var leaving = false;
+    var stayTimer = null;
+    var STAY_TIMEOUT = 3000;
 
     function post(type, payload, id) {
         var message = { bte: 1, type: type, payload: payload || {} };
@@ -432,10 +434,22 @@
     window.addEventListener('popstate', reportLocation);
     window.addEventListener('hashchange', reportLocation);
 
-    function announceLeaving() {
+    function announceLeaving(event) {
+        clearTimeout(stayTimer);
         if (!leaving) {
             leaving = true;
             post('leaving');
+        }
+
+        // beforeunload also fires for clicks that do not leave the page (a
+        // download link, a cancelled leave prompt). Without pagehide soon after,
+        // the page is still here: say so, or the editor would hold every
+        // command for a page that never announces itself again.
+        if (event && event.type === 'beforeunload') {
+            stayTimer = setTimeout(function () {
+                leaving = false;
+                post('ready', snapshot());
+            }, STAY_TIMEOUT);
         }
     }
 

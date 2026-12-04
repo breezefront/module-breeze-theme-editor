@@ -6,6 +6,7 @@ namespace Swissup\BreezeThemeEditor\Test\Unit\ViewModel\Toolbar;
 use Magento\Backend\Model\Auth\Session as AuthSession;
 use PHPUnit\Framework\TestCase;
 use Swissup\BreezeThemeEditor\Helper\Data as ConfigHelper;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentTokenIssuer;
 use Swissup\BreezeThemeEditor\Model\Service\AdminTokenGenerator;
 use Swissup\BreezeThemeEditor\Test\Unit\ViewModel\Toolbar\Stub\AuthSessionStub;
 use Swissup\BreezeThemeEditor\ViewModel\Toolbar\ToolbarAuthProvider;
@@ -20,6 +21,7 @@ class ToolbarAuthProviderTest extends TestCase
     private AuthSession $authSession;
     private AdminTokenGenerator $tokenGenerator;
     private ConfigHelper $configHelper;
+    private AgentTokenIssuer $agentTokenIssuer;
     private ToolbarAuthProvider $provider;
 
     protected function setUp(): void
@@ -28,10 +30,13 @@ class ToolbarAuthProviderTest extends TestCase
         $this->tokenGenerator = $this->createMock(AdminTokenGenerator::class);
         $this->configHelper = $this->createMock(ConfigHelper::class);
 
+        $this->agentTokenIssuer = $this->createMock(AgentTokenIssuer::class);
+
         $this->provider = new ToolbarAuthProvider(
             $this->authSession,
             $this->tokenGenerator,
-            $this->configHelper
+            $this->configHelper,
+            $this->agentTokenIssuer
         );
     }
 
@@ -125,5 +130,13 @@ class ToolbarAuthProviderTest extends TestCase
     {
         $this->configHelper->method('getAuthHeaderName')->willReturn('X-Bte-Authorization');
         $this->assertSame('X-Bte-Authorization', $this->provider->getAuthHeaderName());
+    }
+
+    /** @test */
+    public function testGetPreviewTokenComesFromTheIssuer(): void
+    {
+        $this->agentTokenIssuer->method('issue')->willReturn('signed');
+
+        $this->assertSame('signed', $this->provider->getPreviewToken());
     }
 }

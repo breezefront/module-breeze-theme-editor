@@ -5,6 +5,7 @@ namespace Swissup\BreezeThemeEditor\ViewModel\Toolbar;
 
 use Magento\Backend\Model\Auth\Session as AuthSession;
 use Swissup\BreezeThemeEditor\Helper\Data as ConfigHelper;
+use Swissup\BreezeThemeEditor\Model\Preview\AgentTokenIssuer;
 use Swissup\BreezeThemeEditor\Model\Service\AdminTokenGenerator;
 
 /**
@@ -34,18 +35,37 @@ class ToolbarAuthProvider
     private $configHelper;
 
     /**
+     * @var AgentTokenIssuer
+     */
+    private $agentTokenIssuer;
+
+    /**
      * @param AuthSession $authSession
      * @param AdminTokenGenerator $tokenGenerator
      * @param ConfigHelper $configHelper
+     * @param AgentTokenIssuer $agentTokenIssuer
      */
     public function __construct(
         AuthSession $authSession,
         AdminTokenGenerator $tokenGenerator,
-        ConfigHelper $configHelper
+        ConfigHelper $configHelper,
+        AgentTokenIssuer $agentTokenIssuer
     ) {
         $this->authSession    = $authSession;
         $this->tokenGenerator = $tokenGenerator;
         $this->configHelper   = $configHelper;
+        $this->agentTokenIssuer = $agentTokenIssuer;
+    }
+
+    /**
+     * Preview token for the first preview URL other modules build before the
+     * preview page has reported one (it is otherwise copied from that page).
+     *
+     * @return string
+     */
+    public function getPreviewToken(): string
+    {
+        return $this->agentTokenIssuer->issue();
     }
 
     /**

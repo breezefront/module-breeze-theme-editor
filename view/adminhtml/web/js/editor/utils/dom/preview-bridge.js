@@ -14,15 +14,17 @@
 define([
     'jquery',
     'Swissup_BreezeThemeEditor/js/editor/constants',
-    'Swissup_BreezeThemeEditor/js/editor/utils/core/logger'
-], function ($, Constants, Logger) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager'
+], function ($, Constants, Logger, configManager) {
     'use strict';
 
     var log = Logger.for('utils/dom/preview-bridge');
 
     var PUBLISHED_STYLE_ID = 'bte-theme-css-variables';
     var REQUEST_TIMEOUT = 3000;
-    var CONNECT_TIMEOUT = 2000;
+    // Preview pages are never cached, so a slow storefront easily needs a few seconds.
+    var CONNECT_TIMEOUT = 8000;
 
     var state = {};
     var styles = {};
@@ -124,11 +126,28 @@ define([
         }
     }
 
+    /**
+     * The preview may navigate to any site (an external link), and that site
+     * could speak this protocol; only storefront origins may connect.
+     *
+     * @param {String} origin
+     * @returns {Boolean}
+     */
+    function isAllowedOrigin(origin) {
+        var allowed = (configManager.get() || {}).previewOrigins || [];
+
+        return !allowed.length || allowed.indexOf(origin) !== -1;
+    }
+
     function onMessage(event) {
         var data = event.data;
         var win = getTargetWindow();
 
         if (!win || event.source !== win || !data || data.bte !== 1) {
+            return;
+        }
+        if (data.type === 'ready' && !isAllowedOrigin(event.origin)) {
+            log.warn('Ignoring preview agent from an unknown origin: ' + event.origin);
             return;
         }
         if (data.type !== 'ready' && event.origin !== state.origin) {
@@ -156,9 +175,25 @@ define([
         }
     }
 
+    /**
+     * The iframe first loads the admin action page that redirects to the
+     * storefront; its load event says nothing about the storefront page.
+     *
+     * @returns {Boolean}
+     */
+    function isAdminRedirectPage() {
+        var win = getTargetWindow();
+
+        try {
+            return !!win && win.location.href.indexOf('breeze_editor/editor/iframe') !== -1;
+        } catch (e) {
+            return false;
+        }
+    }
+
     function onIframeLoad() {
         clearTimeout(connectTimer);
-        if (state.ready) {
+        if (state.ready || isAdminRedirectPage()) {
             return;
         }
         connectTimer = setTimeout(function () {

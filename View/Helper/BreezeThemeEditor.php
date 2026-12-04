@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Swissup\BreezeThemeEditor\View\Helper;
 
 use Magento\Framework\App\Response\Http as HttpResponse;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -89,14 +90,19 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
     }
 
     /**
-     * Check whether a theme editor setting equals the given value.
+     * Pending values of PHP-only settings, for the editor preview frame only.
      *
-     * @param string $path   'section_code/setting_code'
-     * @param string $value  Value to compare against
+     * The token travels in the URL, so a copied preview link would otherwise let
+     * anyone show visitors arbitrary setting values. Browsers send
+     * Sec-Fetch-Dest: iframe only when the page loads in a frame, and preview
+     * responses may be framed by the signed admin origin alone (frame-ancestors),
+     * so the values never render outside the editor.
+     *
+     * @return array<string, string>|null
      */
     private function getPreviewOverrides(): ?array
     {
-        if (!$this->agentContext->isActive()) {
+        if (!$this->agentContext->isActive() || !$this->isFramedRequest()) {
             return null;
         }
 
@@ -106,10 +112,28 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
         }
 
         $overrides = json_decode($raw, true);
+        if (!is_array($overrides)) {
+            return null;
+        }
 
-        return is_array($overrides) ? $overrides : null;
+        return array_map('strval', array_filter($overrides, 'is_scalar'));
     }
 
+    /**
+     * @return bool
+     */
+    private function isFramedRequest(): bool
+    {
+        return $this->request instanceof HttpRequest
+            && strtolower((string)$this->request->getHeader('Sec-Fetch-Dest')) === 'iframe';
+    }
+
+    /**
+     * Check whether a theme editor setting equals the given value.
+     *
+     * @param string $path   'section_code/setting_code'
+     * @param string $value  Value to compare against
+     */
     public function is(string $path, string $value): bool
     {
         return $this->get($path) === $value;
