@@ -58,7 +58,8 @@ define([
             permissions:     config.permissions     || {},
             activatePanel:   config.activatePanel   || null,
             previewToken:    config.previewToken    || '',
-            previewOrigins:  config.previewOrigins  || []
+            previewOrigins:  config.previewOrigins  || [],
+            token:           config.token           || ''
         });
 
         // Initialize runtime scope/theme state
@@ -70,10 +71,10 @@ define([
             themeName: config.themeName || null
         });
         
-        // Initialize Bearer token for GraphQL authentication
-        // Token is stored in localStorage for persistence between page loads
+        // Versions up to 1.1.0 persisted the token in localStorage.
+        StorageHelper.removeGlobalItem('admin_token');
+
         if (config.token) {
-            StorageHelper.setGlobalItem('admin_token', config.token);
             log.info('Admin Bearer token initialized');
         } else {
             log.warn('No admin token provided - GraphQL requests will fail');

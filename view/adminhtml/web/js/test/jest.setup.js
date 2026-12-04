@@ -195,10 +195,9 @@ if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
 }
 
 // ─── Mock admin Bearer token ──────────────────────────────────────────────────
-// admin-auth-manager-test.js перевіряє наявність токена в localStorage.
-// Встановлюємо тестовий токен щоб тести не падали через його відсутність.
-const bteStorage = { global: { admin_token: 'test-bearer-token-jest' } };
-localStorage.setItem('bte', JSON.stringify(bteStorage));
+// In the browser toolbar.js puts the token into ConfigManager; seed the same here.
+require('Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager')
+    .set({ token: 'test-bearer-token-jest' });
 
 // ─── Базовий DOM ──────────────────────────────────────────────────────────────
 document.body.innerHTML = [

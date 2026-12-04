@@ -17,10 +17,7 @@ define([
 
     function withConfig(config) {
         ConfigManager.clear();
-        if (config) {
-            ConfigManager.set(config);
-        }
-        StorageHelper.setGlobalItem('admin_token', TOKEN);
+        ConfigManager.set(Object.assign({ token: TOKEN }, config || {}));
 
         return GraphQLClient._getHeaders();
     }
@@ -67,7 +64,6 @@ define([
         'no auth header is sent without a token': function () {
             ConfigManager.clear();
             ConfigManager.set({ authHeader: 'X-Bte-Authorization' });
-            StorageHelper.removeGlobalItem('admin_token');
 
             var headers = GraphQLClient._getHeaders();
 
@@ -78,6 +74,20 @@ define([
             this.assertFalse(
                 Object.prototype.hasOwnProperty.call(headers, 'Authorization'),
                 'Authorization must be absent when there is no token'
+            );
+        },
+
+        'a token left in localStorage by older versions is ignored': function () {
+            ConfigManager.clear();
+            ConfigManager.set({});
+            StorageHelper.setGlobalItem('admin_token', 'stale-stored-token');
+
+            var headers = GraphQLClient._getHeaders();
+
+            StorageHelper.removeGlobalItem('admin_token');
+            this.assertFalse(
+                Object.prototype.hasOwnProperty.call(headers, 'Authorization'),
+                'Stored token must not be sent'
             );
         }
     });

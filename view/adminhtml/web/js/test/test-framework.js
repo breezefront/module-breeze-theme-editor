@@ -249,12 +249,7 @@ define([
              * Get admin Bearer token
              */
             getAdminToken: function() {
-                try {
-                    var obj = JSON.parse(localStorage.getItem('bte')) || {};
-                    return (obj.global && obj.global.admin_token) || null;
-                } catch (e) {
-                    return null;
-                }
+                return MockHelper.getAdminToken();
             },
             
             /**
