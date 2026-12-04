@@ -139,6 +139,30 @@ class ToolbarUrlProviderTest extends TestCase
         $this->assertSame('https://example.com/store/graphql', $this->provider->getGraphqlEndpoint());
     }
 
+    /**
+     * The editor makes the edited store current; a store view on another domain
+     * must not move GraphQL to that domain (cross-origin, blocked by CORS).
+     *
+     * @test
+     */
+    public function testGetGraphqlEndpointUsesTheAdminOriginNotTheEditedStore(): void
+    {
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getDistroBaseUrl')->willReturn('https://store.alpshop.test/shop/');
+        $this->storeManager->expects($this->never())->method('getStore');
+
+        $provider = new ToolbarUrlProvider(
+            $this->urlBuilder,
+            $this->storeManager,
+            $this->frontNameResolver,
+            $request,
+            $this->urlDecoder,
+            $this->urlEncoder
+        );
+
+        $this->assertSame('https://store.alpshop.test/shop/graphql', $provider->getGraphqlEndpoint());
+    }
+
     /** @test */
     public function testGetGraphqlEndpointReturnsFallbackOnException(): void
     {

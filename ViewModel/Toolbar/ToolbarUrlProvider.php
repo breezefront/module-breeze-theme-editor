@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace Swissup\BreezeThemeEditor\ViewModel\Toolbar;
 
 use Magento\Backend\App\Area\FrontNameResolver;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Url\DecoderInterface;
 use Magento\Framework\Url\EncoderInterface;
 use Magento\Framework\UrlInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
@@ -117,12 +119,24 @@ class ToolbarUrlProvider
     /**
      * Get GraphQL endpoint URL (frontend endpoint, not admin-prefixed).
      *
+     * Built on the origin the admin page is served from, never on the store
+     * being edited: the editor controller makes that store current, and a store
+     * view on another domain would turn every editor request into a cross-origin
+     * one that CORS blocks. The store travels in the `Store` header instead.
+     *
      * @return string
      */
     public function getGraphqlEndpoint(): string
     {
+        if ($this->request instanceof HttpRequest) {
+            $baseUrl = (string)$this->request->getDistroBaseUrl();
+            if ($baseUrl !== '' && $baseUrl !== '/') {
+                return rtrim($baseUrl, '/') . '/graphql';
+            }
+        }
+
         try {
-            $baseUrl = $this->storeManager->getStore()->getBaseUrl(
+            $baseUrl = $this->storeManager->getStore(Store::ADMIN_CODE)->getBaseUrl(
                 UrlInterface::URL_TYPE_WEB
             );
             return rtrim($baseUrl, '/') . '/graphql';
