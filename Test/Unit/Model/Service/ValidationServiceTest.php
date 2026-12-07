@@ -371,4 +371,27 @@ class ValidationServiceTest extends TestCase
         $this->assertSame('primary_color', $result[0]['fieldCode']);
         $this->assertArrayHasKey('message', $result[0]);
     }
+
+    public function testToggleWithCustomValuesAcceptsOnlyThem(): void
+    {
+        $this->configProvider->method('getField')->willReturn([
+            'type' => 'toggle',
+            'options' => [['value' => 'none'], ['value' => 'flex']],
+        ]);
+
+        $this->assertNull($this->service->validateValue(1, 'header', 'visibility', 'none'));
+        $this->assertNull($this->service->validateValue(1, 'header', 'visibility', 'flex'));
+        $this->assertSame(
+            'Value must be one of: none, flex',
+            $this->service->validateValue(1, 'header', 'visibility', '1')
+        );
+    }
+
+    public function testPlainToggleIsNotRestricted(): void
+    {
+        $this->configProvider->method('getField')->willReturn(['type' => 'toggle']);
+
+        $this->assertNull($this->service->validateValue(1, 'header', 'sticky', '1'));
+        $this->assertNull($this->service->validateValue(1, 'header', 'sticky', ''));
+    }
 }

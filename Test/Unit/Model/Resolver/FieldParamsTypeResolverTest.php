@@ -64,6 +64,7 @@ class FieldParamsTypeResolverTest extends TestCase
     {
         return [
             'select'          => ['select'],
+            'toggle'          => ['toggle'],
             'icon_set_picker' => ['icon_set_picker'],
         ];
     }

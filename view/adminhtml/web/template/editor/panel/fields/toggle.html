@@ -31,7 +31,11 @@
                  <%= data.mediaDeviceAttr %>
                 data-type="toggle"
                 data-default="<%- data.default %>"
-                <%= (data.value === 'true' || data.value === '1' || data.value === true) ? 'checked' : '' %>
+                <% if (data.hasCustomValues) { %>
+                data-off-value="<%- data.offValue %>"
+                data-on-value="<%- data.onValue %>"
+                <% } %>
+                <%= data.checked ? 'checked' : '' %>
                 <%= data.required ? 'required' : '' %>
             />
             <span class="bte-toggle-slider"></span>

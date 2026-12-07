@@ -245,6 +245,7 @@ class TestRunner extends Template
             'Swissup_BreezeThemeEditor/js/test/tests/panel-state-test',
             // DependsEvaluator Tests (12 tests) — _evaluate/applyInitialVisibility/updateVisibility
             'Swissup_BreezeThemeEditor/js/test/tests/depends-evaluator-test',
+            'Swissup_BreezeThemeEditor/js/test/tests/toggle-custom-values-test',
             // CSS Manager Live Preview Bug Tests (14 tests) — toolbar switchTo() must disable+clear livePreview
             'Swissup_BreezeThemeEditor/js/test/tests/css-manager-live-preview-bug-test',
             // Scope Manager Unit Tests (16 tests) — init/update/get/clear/initialized/typed-getters/edge-cases

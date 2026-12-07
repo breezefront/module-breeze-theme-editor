@@ -166,7 +166,7 @@ body {
 | **range** | Slider control | `--opacity: 0.8` |
 | **select** | Dropdown selector | `--variant: primary` |
 | **checkbox** | Multiple selection | JSON data |
-| **toggle** | On/Off switch | `--enabled: 1` or `0` |
+| **toggle** | On/Off switch | `--enabled: 1` or `0`; with two `options`, their values (`--display: none` / `flex`) |
 | **font_picker** | Font selector | `--font: "Georgia", serif` |
 | **color_scheme** | Predefined color schemes | Multiple CSS vars |
 | **icon_set_picker** | Icon set selector | `--icon-set: fontawesome` |
@@ -175,6 +175,24 @@ body {
 | **code** | Code editor | CSS/JS code |
 | **social_links** | Social media links | JSON data |
 | **repeater** | Dynamic lists | JSON data for JS |
+
+**Toggle with custom values:** give a toggle exactly two `options`. The first
+value is stored (and output) when the toggle is off, the second when it is on.
+Without `options` a toggle stores `1` / an empty value as before.
+
+```json
+{
+  "id": "visibility",
+  "label": "Visibility",
+  "type": "toggle",
+  "property": "--my-display",
+  "default": "none",
+  "options": [
+    { "value": "none", "label": "Hidden" },
+    { "value": "flex", "label": "Visible" }
+  ]
+}
+```
 
 **Color Format Support:**
 - **Breeze 2.0 themes** use RGB format: `--color: 255, 0, 0`

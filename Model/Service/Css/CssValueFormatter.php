@@ -5,6 +5,7 @@ namespace Swissup\BreezeThemeEditor\Model\Service\Css;
 
 use Swissup\BreezeThemeEditor\Model\Utility\ColorConverter;
 use Swissup\BreezeThemeEditor\Model\Utility\ColorFormatResolver;
+use Swissup\BreezeThemeEditor\Model\Utility\ToggleValues;
 
 /**
  * Formats individual field values into CSS-compatible strings.
@@ -51,7 +52,10 @@ class CssValueFormatter
                 $field['default'] ?? null
             ),
             'font_picker' => $this->formatFont($value),
-            'toggle', 'checkbox' => ($value === true || $value === '1' || $value === 1) ? '1' : '0',
+            'toggle' => ToggleValues::fromField($field) !== null
+                ? $this->escapeValue((string)$value)
+                : (($value === true || $value === '1' || $value === 1) ? '1' : '0'),
+            'checkbox' => ($value === true || $value === '1' || $value === 1) ? '1' : '0',
             'number', 'range' => (string)$value,
             'textarea', 'text', 'code' => $this->escapeValue((string)$value),
             'image_upload' => $this->escapeValue((string)$value),

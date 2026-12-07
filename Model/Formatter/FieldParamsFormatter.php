@@ -23,7 +23,7 @@ class FieldParamsFormatter
 
         $params = match (true) {
             in_array($type, ['range', 'number', 'spacing']) => $this->buildNumericParams($setting),
-            in_array($type, ['select', 'icon_set_picker'])  => $this->buildSelectParams($setting),
+            in_array($type, ['select', 'icon_set_picker', 'toggle']) => $this->buildSelectParams($setting),
             $type === 'font_picker'                         => $this->buildFontPickerParams($setting),
             $type === 'social_links'                        => $this->buildSocialLinksParams($setting),
             $type === 'image_upload'                        => $this->buildImageUploadParams($setting),

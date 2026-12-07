@@ -111,6 +111,22 @@ class FieldParamsFormatterTest extends TestCase
         $this->assertEquals(2, $params['maxItems']);
     }
 
+    public function testToggleWithOptionsProducesSelectParams(): void
+    {
+        $params = $this->formatter->formatParams([
+            'id'      => 'visibility',
+            'type'    => 'toggle',
+            'default' => 'none',
+            'options' => [
+                ['value' => 'none', 'label' => 'Hidden'],
+                ['value' => 'flex', 'label' => 'Visible'],
+            ],
+        ]);
+
+        $this->assertSame('toggle', $params['_fieldType']);
+        $this->assertSame(['none', 'flex'], array_column($params['options'], 'value'));
+    }
+
     public function testIconSetPickerFieldProducesSelectParams(): void
     {
         $params = $this->formatter->formatParams([

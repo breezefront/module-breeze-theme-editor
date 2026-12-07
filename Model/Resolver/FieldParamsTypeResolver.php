@@ -14,6 +14,7 @@ class FieldParamsTypeResolver implements TypeResolverInterface
         'spacing'         => 'BreezeThemeEditorNumericParams',
         'select'          => 'BreezeThemeEditorSelectParams',
         'icon_set_picker' => 'BreezeThemeEditorSelectParams',
+        'toggle'          => 'BreezeThemeEditorSelectParams',
         'font_picker'     => 'BreezeThemeEditorFontPickerParams',
         'social_links'    => 'BreezeThemeEditorSocialLinksParams',
         'image_upload'    => 'BreezeThemeEditorImageUploadParams',
