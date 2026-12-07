@@ -131,6 +131,9 @@ define([
             var type = $input.attr('type');
 
             if (type === 'checkbox') {
+                if ($input.is('[data-on-value]')) {
+                    return String($input.attr($input.prop('checked') ? 'data-on-value' : 'data-off-value'));
+                }
                 return $input.prop('checked');
             }
 

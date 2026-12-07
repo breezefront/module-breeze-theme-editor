@@ -357,7 +357,14 @@ define([
                     return this._formatFont(value);
                 case 'toggle':
                 case 'checkbox':
-                    return (value === true || value === '1' || value === 1) ? '1' : '0';
+                    if (value === true || value === '1' || value === 1) {
+                        return '1';
+                    }
+                    if (value === false || value === '' || value === '0' || value === 0 || value === null) {
+                        return '0';
+                    }
+                    // A toggle with custom option values sends the value itself.
+                    return this._escapeValue(String(value));
                 case 'textarea':
                     return this._escapeValue(String(value));
                 case 'range':
@@ -686,7 +693,9 @@ define([
                         }
 
                     } else if ($field.attr('type') === 'checkbox') {
-                        $field.prop('checked', value === '1' || value === true);
+                        $field.prop('checked', $field.is('[data-on-value]')
+                            ? String(value) === $field.attr('data-on-value')
+                            : value === '1' || value === true);
                     } else {
                         $field.val(displayValue);
                         // For font pickers, mirror the selected font onto the <select> trigger.

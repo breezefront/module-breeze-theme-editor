@@ -62,6 +62,9 @@ define([
 
         if ($input.length) {
             if ($input.is(':checkbox')) {
+                if ($input.is('[data-on-value]')) {
+                    return String($input.attr($input.prop('checked') ? 'data-on-value' : 'data-off-value'));
+                }
                 return $input.prop('checked') ? '1' : '0';
             }
             return String($input.val() !== undefined ? $input.val() : '');

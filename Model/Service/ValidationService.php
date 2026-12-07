@@ -7,6 +7,7 @@ use Swissup\BreezeThemeEditor\Api\Data\ValueInterface;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
 use Swissup\BreezeThemeEditor\Model\Utility\ColorConverter;
 use Swissup\BreezeThemeEditor\Model\Utility\CssSafety;
+use Swissup\BreezeThemeEditor\Model\Utility\ToggleValues;
 
 class ValidationService
 {
@@ -82,10 +83,29 @@ class ValidationService
             case 'text':
             case 'textarea':
                 return $this->validateText($value, $field);
+            case 'toggle':
+                return $this->validateToggle($value, $field);
             // Add more types as needed
         }
 
         return null;
+    }
+
+    /**
+     * A toggle with custom values accepts only those two.
+     *
+     * @param string $value
+     * @param array $field
+     * @return string|null
+     */
+    private function validateToggle(string $value, array $field): ?string
+    {
+        $values = ToggleValues::fromField($field);
+        if ($values === null || in_array($value, $values, true)) {
+            return null;
+        }
+
+        return 'Value must be one of: ' . implode(', ', $values);
     }
 
     /**

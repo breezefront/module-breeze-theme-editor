@@ -13,9 +13,19 @@ define([
     ToggleRenderer.prepareData = function(field, sectionCode) {
         var data = BaseFieldRenderer.prepareData.call(this, field, sectionCode);
 
-        // Convert value to boolean
-        var value = data.value !== null ? data.value : data.default;
-        data.checked = value === true || value === 'true' || value === '1' || value === 1;
+        var value = data.value !== null && data.value !== undefined ? data.value : data.default;
+        var options = data.params && data.params.options ? data.params.options : [];
+
+        // options[0] is stored when off, options[1] when on (see Model\Utility\ToggleValues)
+        data.hasCustomValues = options.length === 2 &&
+            String(options[0].value) !== String(options[1].value);
+        if (data.hasCustomValues) {
+            data.offValue = String(options[0].value);
+            data.onValue = String(options[1].value);
+            data.checked = String(value) === data.onValue;
+        } else {
+            data.checked = value === true || value === 'true' || value === '1' || value === 1;
+        }
 
         return data;
     };

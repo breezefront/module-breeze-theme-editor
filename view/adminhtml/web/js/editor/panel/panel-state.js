@@ -529,7 +529,9 @@ define([
 
         // Update input value without triggering change event (avoid re-entry)
         if ($refInput.attr('type') === 'checkbox') {
-            $refInput.prop('checked', data.value);
+            $refInput.prop('checked', $refInput.is('[data-on-value]')
+                ? String(data.value) === $refInput.attr('data-on-value')
+                : !!data.value);
         } else {
             $refInput.val(data.value);
         }

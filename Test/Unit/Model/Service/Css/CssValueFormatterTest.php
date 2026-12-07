@@ -463,4 +463,19 @@ class CssValueFormatterTest extends TestCase
             $this->formatter->getComment('linear-gradient(0deg, #000, #fff)', 'color_background')
         );
     }
+
+    public function testToggleWithCustomValuesOutputsTheStoredValue(): void
+    {
+        $field = ['type' => 'toggle', 'options' => [['value' => 'none'], ['value' => 'flex']]];
+
+        $this->assertSame('flex', $this->formatter->formatValue('flex', $field));
+        $this->assertSame('none', $this->formatter->formatValue('none', $field));
+    }
+
+    public function testToggleWithCustomValuesStillEscapesTheValue(): void
+    {
+        $field = ['type' => 'toggle', 'options' => [['value' => 'a'], ['value' => 'b']]];
+
+        $this->assertStringNotContainsString('*/', $this->formatter->formatValue('x */ y', $field));
+    }
 }
