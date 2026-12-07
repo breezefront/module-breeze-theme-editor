@@ -92,7 +92,7 @@ class AgentToken
      */
     private function isOrigin(string $origin): bool
     {
-        return preg_match('#^https?://[a-z0-9.-]+(:\d{1,5})?$#', $origin) === 1;
+        return preg_match('#^https?://([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$#', $origin) === 1;
     }
 
     /**

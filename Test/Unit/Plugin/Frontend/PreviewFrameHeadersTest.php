@@ -3,8 +3,13 @@ declare(strict_types=1);
 
 namespace Swissup\BreezeThemeEditor\Test\Unit\Plugin\Frontend;
 
-use Laminas\Http\Header\GenericHeader;
+use Magento\Framework\App\Http\Context as HttpContext;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
+use Magento\Framework\Session\Config\ConfigInterface as SessionConfig;
+use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
+use Magento\Framework\Stdlib\CookieManagerInterface;
+use Magento\Framework\Stdlib\DateTime;
 use PHPUnit\Framework\TestCase;
 use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
 use Swissup\BreezeThemeEditor\Plugin\Frontend\PreviewFrameHeaders;
@@ -12,134 +17,168 @@ use Swissup\BreezeThemeEditor\Plugin\Frontend\PreviewFrameHeaders;
 class PreviewFrameHeadersTest extends TestCase
 {
     private const ADMIN = 'https://store.alpshop.test';
+    private const CSP = 'Content-Security-Policy';
+    private const CSP_REPORT_ONLY = 'Content-Security-Policy-Report-Only';
 
     private AgentContext $context;
     private HttpResponse $response;
-    private array $headers = [];
-    private array $cleared = [];
 
     protected function setUp(): void
     {
         $this->context = $this->createMock(AgentContext::class);
         $this->context->method('getAdminOrigin')->willReturn(self::ADMIN);
 
-        $this->response = $this->createMock(HttpResponse::class);
-        $this->response->method('getHeader')->willReturnCallback(
-            fn (string $name) => isset($this->headers[$name])
-                ? new GenericHeader($name, $this->headers[$name])
-                : false
+        $this->response = new HttpResponse(
+            $this->createMock(HttpRequest::class),
+            $this->createMock(CookieManagerInterface::class),
+            $this->createMock(CookieMetadataFactory::class),
+            $this->createMock(HttpContext::class),
+            $this->createMock(DateTime::class),
+            $this->createMock(SessionConfig::class)
         );
-        $this->response->method('setHeader')->willReturnCallback(
-            function (string $name, string $value) {
-                $this->headers[$name] = $value;
-                return $this->response;
+    }
+
+    /**
+     * @param string $name
+     * @return string[]
+     */
+    private function values(string $name): array
+    {
+        $values = [];
+        foreach ($this->response->getHeaders() as $header) {
+            if (strcasecmp($header->getFieldName(), $name) === 0) {
+                // Laminas ends a parsed policy with ";".
+                $values[] = rtrim((string)$header->getFieldValue(), '; ');
             }
-        );
-        $this->response->method('clearHeader')->willReturnCallback(
-            function (string $name) {
-                $this->cleared[] = $name;
-                unset($this->headers[$name]);
-                return $this->response;
-            }
-        );
+        }
+
+        return $values;
+    }
+
+    private function applyPlugin(): void
+    {
+        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
     }
 
     public function testPublicResponseIsLeftAlone(): void
     {
         $this->context->method('isActive')->willReturn(false);
-        $this->headers['X-Frame-Options'] = 'SAMEORIGIN';
+        $this->response->setHeader('X-Frame-Options', 'SAMEORIGIN');
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
 
-        $this->assertSame(['X-Frame-Options' => 'SAMEORIGIN'], $this->headers);
+        $this->assertSame(['SAMEORIGIN'], $this->values('X-Frame-Options'));
+        $this->assertSame([], $this->values(self::CSP));
     }
 
     public function testPreviewReplacesXFrameOptionsWithEnforcedFrameAncestors(): void
     {
         $this->context->method('isActive')->willReturn(true);
-        $this->headers['X-Frame-Options'] = 'SAMEORIGIN';
+        $this->response->setHeader('X-Frame-Options', 'SAMEORIGIN');
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
 
-        $this->assertContains('X-Frame-Options', $this->cleared);
-        $this->assertSame(
-            "frame-ancestors 'self' " . self::ADMIN,
-            $this->headers['Content-Security-Policy']
-        );
+        $this->assertSame([], $this->values('X-Frame-Options'));
+        $this->assertSame(["frame-ancestors 'self' " . self::ADMIN], $this->values(self::CSP));
     }
 
     public function testPreviewAddsAdminOriginToExistingFrameAncestors(): void
     {
         $this->context->method('isActive')->willReturn(true);
-        $this->headers['Content-Security-Policy'] = "default-src 'self'; frame-ancestors 'self' https://cdn.test";
+        $this->response->setHeader(self::CSP, "default-src 'self'; frame-ancestors 'self' https://cdn.test");
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
 
         $this->assertSame(
-            "default-src 'self'; frame-ancestors 'self' https://cdn.test " . self::ADMIN,
-            $this->headers['Content-Security-Policy']
+            ["default-src 'self'; frame-ancestors 'self' https://cdn.test " . self::ADMIN],
+            $this->values(self::CSP)
         );
     }
 
     public function testPreviewReplacesFrameAncestorsNone(): void
     {
         $this->context->method('isActive')->willReturn(true);
-        $this->headers['Content-Security-Policy'] = "frame-ancestors 'none'";
+        $this->response->setHeader(self::CSP, "frame-ancestors 'none'");
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
 
-        $this->assertSame(
-            "frame-ancestors 'self' " . self::ADMIN,
-            $this->headers['Content-Security-Policy']
-        );
+        $this->assertSame(["frame-ancestors 'self' " . self::ADMIN], $this->values(self::CSP));
     }
 
     public function testPreviewAppendsFrameAncestorsToPolicyWithoutIt(): void
     {
         $this->context->method('isActive')->willReturn(true);
-        $this->headers['Content-Security-Policy'] = "default-src 'self'";
+        $this->response->setHeader(self::CSP, "default-src 'self'");
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
+
+        $this->assertSame(["default-src 'self'; frame-ancestors 'self' " . self::ADMIN], $this->values(self::CSP));
+    }
+
+    public function testEveryEnforcedPolicyWithFrameAncestorsAllowsTheAdmin(): void
+    {
+        $this->context->method('isActive')->willReturn(true);
+        $this->response->setHeader(self::CSP, "default-src 'self'");
+        $this->response->setHeader(self::CSP, "frame-ancestors 'self'");
+        $this->response->setHeader(self::CSP, "script-src 'self'; frame-ancestors 'none'");
+
+        $this->applyPlugin();
 
         $this->assertSame(
-            "default-src 'self'; frame-ancestors 'self' " . self::ADMIN,
-            $this->headers['Content-Security-Policy']
+            [
+                "default-src 'self'",
+                "frame-ancestors 'self' " . self::ADMIN,
+                "script-src 'self'; frame-ancestors 'self' " . self::ADMIN,
+            ],
+            $this->values(self::CSP)
+        );
+    }
+
+    public function testSeveralPoliciesWithoutFrameAncestorsAreAllKept(): void
+    {
+        $this->context->method('isActive')->willReturn(true);
+        $this->response->setHeader(self::CSP, "default-src 'self'");
+        $this->response->setHeader(self::CSP, "script-src 'self'");
+
+        $this->applyPlugin();
+
+        $this->assertSame(
+            ["default-src 'self'; frame-ancestors 'self' " . self::ADMIN, "script-src 'self'"],
+            $this->values(self::CSP)
         );
     }
 
     public function testPreviewAddsAdminOriginToReportOnlyFrameAncestors(): void
     {
         $this->context->method('isActive')->willReturn(true);
-        $this->headers['Content-Security-Policy-Report-Only'] = "default-src 'self'; frame-ancestors 'self'";
+        $this->response->setHeader(self::CSP_REPORT_ONLY, "default-src 'self'");
+        $this->response->setHeader(self::CSP_REPORT_ONLY, "default-src 'self'; frame-ancestors 'self'");
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
 
         $this->assertSame(
-            "default-src 'self'; frame-ancestors 'self' " . self::ADMIN,
-            $this->headers['Content-Security-Policy-Report-Only']
+            ["default-src 'self'", "default-src 'self'; frame-ancestors 'self' " . self::ADMIN],
+            $this->values(self::CSP_REPORT_ONLY)
         );
     }
 
     public function testReportOnlyPolicyWithoutFrameAncestorsIsLeftAlone(): void
     {
         $this->context->method('isActive')->willReturn(true);
-        $this->headers['Content-Security-Policy-Report-Only'] = "default-src 'self'";
+        $this->response->setHeader(self::CSP_REPORT_ONLY, "default-src 'self'");
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
 
-        $this->assertSame("default-src 'self'", $this->headers['Content-Security-Policy-Report-Only']);
+        $this->assertSame(["default-src 'self'"], $this->values(self::CSP_REPORT_ONLY));
     }
 
     public function testAdminOriginIsNotDuplicated(): void
     {
         $this->context->method('isActive')->willReturn(true);
-        $this->headers['Content-Security-Policy'] = "frame-ancestors 'self' " . self::ADMIN;
+        $this->response->setHeader(self::CSP, "frame-ancestors 'self' " . self::ADMIN);
 
-        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+        $this->applyPlugin();
 
-        $this->assertSame(
-            "frame-ancestors 'self' " . self::ADMIN,
-            $this->headers['Content-Security-Policy']
-        );
+        $this->assertSame(["frame-ancestors 'self' " . self::ADMIN], $this->values(self::CSP));
     }
 }

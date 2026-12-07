@@ -38,6 +38,32 @@ class AgentTokenTest extends TestCase
         $this->assertSame('https://admin.test:8443', $this->token->validate($issued)['admin_origin']);
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function ipv6OriginProvider(): array
+    {
+        return [
+            'loopback with port' => ['http://[::1]:8080'],
+            'full address'       => ['https://[2001:db8::1]'],
+            'mapped ipv4'        => ['https://[::ffff:192.0.2.1]:8443'],
+        ];
+    }
+
+    #[DataProvider('ipv6OriginProvider')]
+    public function testIpv6OriginIsAccepted(string $origin): void
+    {
+        $issued = $this->token->issue(7, $origin);
+
+        $this->assertSame($origin, $this->token->validate($issued)['admin_origin']);
+    }
+
+    public function testOriginWithBrokenIpv6HostIsRejected(): void
+    {
+        $this->assertNull($this->token->validate($this->token->issue(7, 'https://[::1')));
+        $this->assertNull($this->token->validate($this->token->issue(7, 'https://[evil.test]')));
+    }
+
     public function testExpiredTokenIsRejected(): void
     {
         $issued = $this->token->issue(7, 'https://store.example.com', time() - 9 * 3600);

@@ -74,7 +74,7 @@ define([
                         fieldData.value
                     );
                 } else {
-                    // PHP-only setting (no CSS variable): reload iframe with cookie override
+                    // PHP-only setting (no CSS variable): reload the preview with the value in its URL
                     PhpPreviewManager.scheduleReload(
                         fieldData.sectionCode,
                         fieldData.fieldCode,
