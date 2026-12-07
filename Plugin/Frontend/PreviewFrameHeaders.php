@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Swissup\BreezeThemeEditor\Plugin\Frontend;
 
+use Laminas\Http\Header\HeaderInterface;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
 
@@ -40,30 +41,101 @@ class PreviewFrameHeaders
         $origin = $this->agentContext->getAdminOrigin();
         $subject->clearHeader(self::XFO);
 
-        $policy = $this->getPolicy($subject, self::CSP);
-        $subject->setHeader(
-            self::CSP,
-            $policy === '' ? "frame-ancestors 'self' " . $origin : $this->addFrameAncestor($policy, $origin),
-            true
-        );
+        $policies = $this->getPolicies($subject, self::CSP) ?: [''];
+        if (!$this->hasFrameAncestors($policies)) {
+            $policies[0] = $this->addFrameAncestor($policies[0], $origin);
+        }
+        $this->setPolicies($subject, self::CSP, $this->addToFrameAncestors($policies, $origin));
 
         // Otherwise every preview load files a frame-ancestors violation report.
-        $reportOnly = $this->getPolicy($subject, self::CSP_REPORT_ONLY);
-        if (stripos($reportOnly, 'frame-ancestors') !== false) {
-            $subject->setHeader(self::CSP_REPORT_ONLY, $this->addFrameAncestor($reportOnly, $origin), true);
+        $reportOnly = $this->getPolicies($subject, self::CSP_REPORT_ONLY);
+        if ($this->hasFrameAncestors($reportOnly)) {
+            $this->setPolicies($subject, self::CSP_REPORT_ONLY, $this->addToFrameAncestors($reportOnly, $origin));
+        }
+    }
+
+    /**
+     * One response may carry several policies of the same kind. Read them
+     * one by one: Laminas returns only the first header of a name it does not
+     * know as a multi-value header, and Content-Security-Policy-Report-Only is one.
+     *
+     * @param HttpResponse $subject
+     * @param string $name
+     * @return string[]
+     */
+    private function getPolicies(HttpResponse $subject, string $name): array
+    {
+        return array_map(
+            static fn (HeaderInterface $header): string => (string)$header->getFieldValue(),
+            $this->findHeaders($subject, $name)
+        );
+    }
+
+    /**
+     * @param HttpResponse $subject
+     * @param string $name
+     * @param string[] $policies
+     * @return void
+     */
+    private function setPolicies(HttpResponse $subject, string $name, array $policies): void
+    {
+        $headers = $subject->getHeaders();
+        foreach ($this->findHeaders($subject, $name) as $header) {
+            $headers->removeHeader($header);
+        }
+        foreach ($policies as $policy) {
+            $headers->addHeaderLine($name, $policy);
         }
     }
 
     /**
      * @param HttpResponse $subject
      * @param string $name
-     * @return string
+     * @return HeaderInterface[]
      */
-    private function getPolicy(HttpResponse $subject, string $name): string
+    private function findHeaders(HttpResponse $subject, string $name): array
     {
-        $header = $subject->getHeader($name);
+        $found = [];
+        foreach ($subject->getHeaders() as $header) {
+            if (strcasecmp($header->getFieldName(), $name) === 0) {
+                $found[] = $header;
+            }
+        }
 
-        return $header ? (string)$header->getFieldValue() : '';
+        return $found;
+    }
+
+    /**
+     * @param string[] $policies
+     * @return bool
+     */
+    private function hasFrameAncestors(array $policies): bool
+    {
+        foreach ($policies as $policy) {
+            if (stripos($policy, 'frame-ancestors') !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Browsers apply every policy, so each frame-ancestors has to name the origin.
+     *
+     * @param string[] $policies
+     * @param string $origin
+     * @return string[]
+     */
+    private function addToFrameAncestors(array $policies, string $origin): array
+    {
+        foreach ($policies as $i => $policy) {
+            if ($this->hasFrameAncestors([$policy])) {
+                $policies[$i] = $this->addFrameAncestor($policy, $origin);
+            }
+        }
+
+        return $policies;
     }
 
     /**
