@@ -40,37 +40,56 @@ class PreviewFrameHeaders
         $origin = $this->agentContext->getAdminOrigin();
         $subject->clearHeader(self::XFO);
 
-        $policy = $this->getPolicy($subject, self::CSP);
-        $subject->setHeader(
-            self::CSP,
-            $policy === '' ? "frame-ancestors 'self' " . $origin : $this->addFrameAncestor($policy, $origin),
-            true
-        );
+        // Several CSP headers are separate policies and all of them apply, so
+        // each is rewritten on its own; merging or dropping any would change
+        // the store's policy.
+        $policies = $this->getPolicies($subject, self::CSP);
+        $subject->clearHeader(self::CSP);
+        if (!$policies) {
+            $policies = [''];
+        }
+        foreach ($policies as $policy) {
+            $subject->setHeader(
+                self::CSP,
+                $policy === '' ? "frame-ancestors 'self' " . $origin : $this->addFrameAncestor($policy, $origin)
+            );
+        }
 
         // Otherwise every preview load files a frame-ancestors violation report.
-        $reportOnly = $this->getPolicy($subject, self::CSP_REPORT_ONLY);
-        if (stripos($reportOnly, 'frame-ancestors') !== false) {
-            $subject->setHeader(self::CSP_REPORT_ONLY, $this->addFrameAncestor($reportOnly, $origin), true);
+        $reportOnly = $this->getPolicies($subject, self::CSP_REPORT_ONLY);
+        if (stripos(implode(';', $reportOnly), 'frame-ancestors') === false) {
+            return;
+        }
+        $subject->clearHeader(self::CSP_REPORT_ONLY);
+        foreach ($reportOnly as $policy) {
+            $subject->setHeader(
+                self::CSP_REPORT_ONLY,
+                stripos($policy, 'frame-ancestors') === false ? $policy : $this->addFrameAncestor($policy, $origin)
+            );
         }
     }
 
     /**
+     * Values of every header with this name.
+     *
      * @param HttpResponse $subject
      * @param string $name
-     * @return string
+     * @return string[]
      */
-    private function getPolicy(HttpResponse $subject, string $name): string
+    private function getPolicies(HttpResponse $subject, string $name): array
     {
-        $header = $subject->getHeader($name);
+        $values = [];
+        // Headers::get() returns only the first line for names Laminas does not
+        // know as multi-value, Content-Security-Policy-Report-Only among them.
+        foreach ($subject->getHeaders() ?: [] as $header) {
+            if (strcasecmp($header->getFieldName(), $name) === 0) {
+                $values[] = (string)$header->getFieldValue();
+            }
+        }
 
-        return $header ? (string)$header->getFieldValue() : '';
+        return $values;
     }
 
-    /**
-     * @param string $policy
-     * @param string $origin
-     * @return string
-     */
     private function addFrameAncestor(string $policy, string $origin): string
     {
         $directives = array_filter(array_map('trim', explode(';', $policy)), 'strlen');

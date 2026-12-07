@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Swissup\BreezeThemeEditor\Test\Unit\Plugin\Frontend;
 
-use Laminas\Http\Header\GenericHeader;
+use Laminas\Http\Headers;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use PHPUnit\Framework\TestCase;
 use Swissup\BreezeThemeEditor\Model\Preview\AgentContext;
@@ -24,14 +24,22 @@ class PreviewFrameHeadersTest extends TestCase
         $this->context->method('getAdminOrigin')->willReturn(self::ADMIN);
 
         $this->response = $this->createMock(HttpResponse::class);
-        $this->response->method('getHeader')->willReturnCallback(
-            fn (string $name) => isset($this->headers[$name])
-                ? new GenericHeader($name, $this->headers[$name])
-                : false
-        );
+        $this->response->method('getHeaders')->willReturnCallback(function () {
+            $headers = new Headers();
+            foreach ($this->headers as $name => $values) {
+                foreach ((array)$values as $value) {
+                    $headers->addHeaderLine($name, $value);
+                }
+            }
+            return $headers;
+        });
         $this->response->method('setHeader')->willReturnCallback(
-            function (string $name, string $value) {
-                $this->headers[$name] = $value;
+            function (string $name, string $value, bool $replace = false) {
+                if ($replace || !isset($this->headers[$name])) {
+                    $this->headers[$name] = $value;
+                } else {
+                    $this->headers[$name] = array_merge((array)$this->headers[$name], [$value]);
+                }
                 return $this->response;
             }
         );
@@ -140,6 +148,41 @@ class PreviewFrameHeadersTest extends TestCase
         $this->assertSame(
             "frame-ancestors 'self' " . self::ADMIN,
             $this->headers['Content-Security-Policy']
+        );
+    }
+
+    public function testEveryCspHeaderKeepsItsOwnPolicy(): void
+    {
+        $this->context->method('isActive')->willReturn(true);
+        $this->headers['Content-Security-Policy'] = [
+            "default-src 'self'; frame-ancestors 'self'",
+            "script-src 'self' https://cdn.test",
+        ];
+
+        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+
+        $this->assertSame(
+            [
+                "default-src 'self'; frame-ancestors 'self' " . self::ADMIN,
+                "script-src 'self' https://cdn.test; frame-ancestors 'self' " . self::ADMIN,
+            ],
+            $this->headers['Content-Security-Policy']
+        );
+    }
+
+    public function testOnlyReportOnlyPoliciesWithFrameAncestorsAreChanged(): void
+    {
+        $this->context->method('isActive')->willReturn(true);
+        $this->headers['Content-Security-Policy-Report-Only'] = [
+            "img-src 'self'",
+            "frame-ancestors 'self'",
+        ];
+
+        (new PreviewFrameHeaders($this->context))->beforeSendResponse($this->response);
+
+        $this->assertSame(
+            ["img-src 'self'", "frame-ancestors 'self' " . self::ADMIN],
+            $this->headers['Content-Security-Policy-Report-Only']
         );
     }
 }
