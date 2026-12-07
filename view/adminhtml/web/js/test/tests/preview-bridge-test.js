@@ -21,9 +21,11 @@ define([
     'use strict';
 
     var ORIGIN = 'https://store.test';
+    var originalConfigGet = configManager.get;
 
     function setUp() {
         PreviewBridge.reset();
+        configManager.get = function () { return { previewOrigins: [ORIGIN] }; };
         $('#bte-iframe').remove();
 
         var iframe = document.createElement('iframe');
@@ -39,6 +41,7 @@ define([
     }
 
     function tearDown() {
+        configManager.get = originalConfigGet;
         PreviewBridge.reset();
         $('#bte-iframe').remove();
     }
@@ -144,9 +147,7 @@ define([
 
         'ready from an origin outside previewOrigins is ignored': function () {
             var env = setUp();
-            var originalGet = configManager.get;
 
-            configManager.get = function () { return { previewOrigins: [ORIGIN] }; };
             try {
                 fromAgent(env.iframe.contentWindow, 'https://external.example', {
                     bte: 1,
@@ -158,7 +159,18 @@ define([
                 announce(env);
                 this.assertTrue(PreviewBridge.isReady(), 'storefront connects');
             } finally {
-                configManager.get = originalGet;
+                tearDown();
+            }
+        },
+
+        'no previewOrigins in the config means no origin may connect': function () {
+            var env = setUp();
+
+            configManager.get = function () { return {}; };
+            try {
+                announce(env);
+                this.assertTrue(!PreviewBridge.isReady(), 'not connected without an allowlist');
+            } finally {
                 tearDown();
             }
         },

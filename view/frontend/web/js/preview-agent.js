@@ -11,7 +11,8 @@
 (function () {
     'use strict';
 
-    var script = document.currentScript;
+    // Breeze and other optimisers may re-insert script tags, leaving currentScript null.
+    var script = document.currentScript || document.querySelector('script[data-admin-origin]');
     var ADMIN_ORIGIN = script ? script.getAttribute('data-admin-origin') || '' : '';
     var framed;
 
@@ -322,10 +323,10 @@
             return;
         }
 
-        handler = commands[data.type];
-        if (!handler) {
+        if (!Object.prototype.hasOwnProperty.call(commands, data.type)) {
             return;
         }
+        handler = commands[data.type];
 
         try {
             result = handler(data.payload || {});

@@ -139,7 +139,7 @@ define([
     function isAllowedOrigin(origin) {
         var allowed = (configManager.get() || {}).previewOrigins || [];
 
-        return !allowed.length || allowed.indexOf(origin) !== -1;
+        return allowed.indexOf(origin) !== -1;
     }
 
     function onMessage(event) {
