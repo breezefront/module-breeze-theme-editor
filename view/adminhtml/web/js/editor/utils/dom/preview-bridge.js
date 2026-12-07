@@ -34,10 +34,15 @@ define([
     var emitter = $({});
     var connectTimer = null;
     var started = false;
+    // Page that was connected when the iframe last finished loading, and pages
+    // known to be unloaded: their late "ready" must not count for the next page.
+    var loadedPageId = null;
+    var gonePages = {};
 
     function resetState() {
         state = {
             ready: false,
+            pageId: null,
             origin: null,
             url: null,
             bodyClass: '',
@@ -95,8 +100,12 @@ define([
     }
 
     function onReady(event, snapshot) {
+        if (snapshot.pageId && gonePages[snapshot.pageId]) {
+            return;
+        }
         clearTimeout(connectTimer);
         state.ready = true;
+        state.pageId = snapshot.pageId || null;
         state.origin = event.origin;
         applySnapshot(snapshot);
         styles = {};
@@ -128,7 +137,9 @@ define([
 
     /**
      * The preview may navigate to any site (an external link), and that site
-     * could speak this protocol; only storefront origins may connect.
+     * could speak this protocol; only storefront origins may connect. The
+     * server always lists at least the admin's own origin, so an empty list
+     * means something went wrong and nothing is trusted.
      *
      * @param {String} origin
      * @returns {Boolean}
@@ -136,7 +147,7 @@ define([
     function isAllowedOrigin(origin) {
         var allowed = (configManager.get() || {}).previewOrigins || [];
 
-        return !allowed.length || allowed.indexOf(origin) !== -1;
+        return allowed.indexOf(origin) !== -1;
     }
 
     function onMessage(event) {
@@ -191,11 +202,24 @@ define([
         }
     }
 
+    /**
+     * A load means a new document. It is connected only if a "ready" came from
+     * a page other than the one connected at the previous load; a slow
+     * navigation can deliver the old page's stay-timer "ready" right before.
+     */
     function onIframeLoad() {
         clearTimeout(connectTimer);
-        if (state.ready || isAdminRedirectPage()) {
+        if (isAdminRedirectPage()) {
             return;
         }
+        if (state.ready && (!state.pageId || state.pageId !== loadedPageId)) {
+            loadedPageId = state.pageId;
+            return;
+        }
+        if (state.pageId) {
+            gonePages[state.pageId] = true;
+        }
+        state.ready = false;
         connectTimer = setTimeout(function () {
             if (!state.ready) {
                 log.warn('Preview agent did not connect after the iframe loaded');
@@ -311,6 +335,10 @@ define([
             queue = [];
             clearTimeout(connectTimer);
             emitter.off();
+            $(Constants.SELECTORS.IFRAME).off('load.bte-preview-bridge');
+            started = false;
+            loadedPageId = null;
+            gonePages = {};
             resetState();
         }
     };

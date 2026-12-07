@@ -46,6 +46,9 @@
     var leaving = false;
     var stayTimer = null;
     var STAY_TIMEOUT = 3000;
+    // Lets the editor tell this page's messages from the next page's: a slow
+    // navigation can still deliver this page's stay-timer "ready".
+    var PAGE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 
     function post(type, payload, id) {
         var message = { bte: 1, type: type, payload: payload || {} };
@@ -58,6 +61,7 @@
 
     function snapshot() {
         return {
+            pageId: PAGE_ID,
             url: location.href,
             bodyClass: document.body ? document.body.className : '',
             readyState: document.readyState,
@@ -438,7 +442,7 @@
         clearTimeout(stayTimer);
         if (!leaving) {
             leaving = true;
-            post('leaving');
+            post('leaving', { pageId: PAGE_ID });
         }
 
         // beforeunload also fires for clicks that do not leave the page (a

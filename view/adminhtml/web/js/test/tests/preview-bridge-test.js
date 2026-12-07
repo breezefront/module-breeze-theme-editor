@@ -19,9 +19,13 @@ define([
     'use strict';
 
     var ORIGIN = 'https://store.test';
+    var originalConfigGet = configManager.get;
 
     function setUp() {
         PreviewBridge.reset();
+        configManager.get = function () {
+            return $.extend({}, originalConfigGet.call(configManager), { previewOrigins: [ORIGIN] });
+        };
         $('#bte-iframe').remove();
 
         var iframe = document.createElement('iframe');
@@ -37,6 +41,7 @@ define([
     }
 
     function tearDown() {
+        configManager.get = originalConfigGet;
         PreviewBridge.reset();
         $('#bte-iframe').remove();
     }
@@ -122,9 +127,7 @@ define([
 
         'ready from an origin outside previewOrigins is ignored': function () {
             var env = setUp();
-            var originalGet = configManager.get;
 
-            configManager.get = function () { return { previewOrigins: [ORIGIN] }; };
             try {
                 fromAgent(env.iframe.contentWindow, 'https://external.example', {
                     bte: 1,
@@ -136,7 +139,6 @@ define([
                 announce(env);
                 this.assertTrue(PreviewBridge.isReady(), 'storefront connects');
             } finally {
-                configManager.get = originalGet;
                 tearDown();
             }
         },
@@ -176,6 +178,86 @@ define([
 
                 announce(env, { url: ORIGIN + '/gear.html' });
                 this.assertEquals(env.posted.length, 1, 'delivered to the next page');
+            } finally {
+                tearDown();
+            }
+        },
+
+        'with an empty previewOrigins list no agent may connect': function () {
+            var env = setUp();
+
+            configManager.get = function () { return { previewOrigins: [] }; };
+            try {
+                announce(env);
+                this.assertTrue(!PreviewBridge.isReady(), 'nothing is trusted');
+            } finally {
+                tearDown();
+            }
+        },
+
+        'a slow page: the old page stay-timer ready does not hide a page without agent': function () {
+            var env = setUp();
+
+            try {
+                PreviewBridge.start();
+                announce(env, { pageId: 'old' });
+                $(env.iframe).trigger('load');
+                this.assertTrue(PreviewBridge.isReady(), 'first page connected');
+
+                // Navigation starts, the server is slow: the old page says it
+                // is leaving, then its stay timer says it is still here.
+                fromAgent(env.iframe.contentWindow, ORIGIN, { bte: 1, type: 'leaving', payload: { pageId: 'old' } });
+                announce(env, { pageId: 'old' });
+                this.assertTrue(PreviewBridge.isReady(), 'stay timer reconnects the old page');
+
+                // The next page loads without an agent (a redirect dropped the token).
+                $(env.iframe).trigger('load');
+                this.assertTrue(!PreviewBridge.isReady(), 'new document is not connected');
+
+                PreviewBridge.send('style.upsert', { id: 'bte-live-preview', css: ':root{}' });
+                this.assertEquals(env.posted.length, 0, 'commands queue instead of going to a page with no listener');
+
+                announce(env, { pageId: 'old' });
+                this.assertTrue(!PreviewBridge.isReady(), 'a late ready from the unloaded page is ignored');
+
+                announce(env, { pageId: 'next', url: ORIGIN + '/next.html' });
+                this.assertTrue(PreviewBridge.isReady(), 'an agent on the next page connects');
+                this.assertEquals(env.posted.length, 1, 'queued command delivered to it');
+            } finally {
+                tearDown();
+            }
+        },
+
+        'a normal navigation stays connected after the iframe load': function () {
+            var env = setUp();
+
+            try {
+                PreviewBridge.start();
+                announce(env, { pageId: 'a' });
+                $(env.iframe).trigger('load');
+                fromAgent(env.iframe.contentWindow, ORIGIN, { bte: 1, type: 'leaving', payload: { pageId: 'a' } });
+                announce(env, { pageId: 'b' });
+                $(env.iframe).trigger('load');
+
+                this.assertTrue(PreviewBridge.isReady(), 'next page announced before load');
+                PreviewBridge.send('style.upsert', { id: 'bte-live-preview', css: ':root{}' });
+                this.assertEquals(env.posted.length, 1, 'delivered right away');
+            } finally {
+                tearDown();
+            }
+        },
+
+        'an agent without pageId keeps working across loads': function () {
+            var env = setUp();
+
+            try {
+                PreviewBridge.start();
+                announce(env);
+                $(env.iframe).trigger('load');
+                announce(env);
+                $(env.iframe).trigger('load');
+
+                this.assertTrue(PreviewBridge.isReady(), 'older agent still counts as connected');
             } finally {
                 tearDown();
             }
