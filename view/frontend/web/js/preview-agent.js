@@ -11,7 +11,8 @@
 (function () {
     'use strict';
 
-    var script = document.currentScript;
+    // currentScript is null when an optimiser re-creates or defers the tag.
+    var script = document.currentScript || document.querySelector('script[data-admin-origin]');
     var ADMIN_ORIGIN = script ? script.getAttribute('data-admin-origin') || '' : '';
     var framed;
 
