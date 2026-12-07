@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Swissup\BreezeThemeEditor\Model\Resolver\Mutation;
 
 use Swissup\BreezeThemeEditor\Api\ValueRepositoryInterface;
+use Swissup\BreezeThemeEditor\Model\Service\ValidationService;
 use Swissup\BreezeThemeEditor\Model\Service\ValueService;
 use Swissup\BreezeThemeEditor\Model\Provider\StatusProvider;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
@@ -14,7 +15,6 @@ use Swissup\BreezeThemeEditor\Model\Data\ScopeFactory;
 use Swissup\BreezeThemeEditor\Model\Resolver\AbstractMutationResolver;
 use Swissup\BreezeThemeEditor\Api\GraphQL\ValueWriterInterface;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
-use Swissup\BreezeThemeEditor\Model\Utility\CssSafety;
 use Magento\Framework\GraphQl\Exception\GraphQlInputException;
 
 /**
@@ -32,7 +32,8 @@ abstract class AbstractSaveMutation extends AbstractMutationResolver implements 
         protected UserResolver $userResolver,
         protected ThemeResolver $themeResolver,
         protected ConfigProvider $configProvider,
-        protected ScopeFactory $scopeFactory
+        protected ScopeFactory $scopeFactory,
+        protected ValidationService $validationService
     ) {}
 
     /**
@@ -83,16 +84,15 @@ abstract class AbstractSaveMutation extends AbstractMutationResolver implements 
     }
 
     /**
-     * Values are written into the storefront stylesheet; HTML markup has no place in them.
+     * Run the same checks as import and preview: field exists, type rules, no markup.
      *
      * @throws GraphQlInputException
      */
-    protected function assertNoMarkup(string $sectionCode, string $fieldCode, string $value): void
+    protected function assertValid(int $themeId, string $sectionCode, string $fieldCode, string $value): void
     {
-        if (CssSafety::containsMarkup($value)) {
-            throw new GraphQlInputException(
-                __('Value of %1.%2 must not contain HTML markup.', $sectionCode, $fieldCode)
-            );
+        $error = $this->validationService->validateValue($themeId, $sectionCode, $fieldCode, $value);
+        if ($error !== null) {
+            throw new GraphQlInputException(__('%1', $error));
         }
     }
 }

@@ -16,7 +16,6 @@ use Swissup\BreezeThemeEditor\Model\Service\ValidationService;
 use Swissup\BreezeThemeEditor\Model\Service\ValueInheritanceResolver;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 use Swissup\BreezeThemeEditor\Api\View\Helper\BreezeThemeEditorInterface;
-use Swissup\BreezeThemeEditor\Model\Utility\CssSafety;
 use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
 
 /**
@@ -155,26 +154,24 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
      */
     private function filterValidOverrides(array $overrides): array
     {
+        $valid = [];
         try {
             $themeId = $this->themeResolver->getThemeIdByStoreId((int)$this->storeManager->getStore()->getId());
+            foreach ($overrides as $path => $value) {
+                if (!is_string($path) || !is_scalar($value)) {
+                    continue;
+                }
+                [$sectionCode, $fieldCode] = $this->parsePath($path);
+                $value = (string)$value;
+                if ($sectionCode === ''
+                    || $this->validationService->validateValue($themeId, $sectionCode, $fieldCode, $value) !== null
+                ) {
+                    continue;
+                }
+                $valid[$path] = $value;
+            }
         } catch (\Throwable) {
             return [];
-        }
-
-        $valid = [];
-        foreach ($overrides as $path => $value) {
-            if (!is_string($path) || !is_scalar($value)) {
-                continue;
-            }
-            [$sectionCode, $fieldCode] = $this->parsePath($path);
-            $value = (string)$value;
-            if ($sectionCode === ''
-                || CssSafety::containsMarkup($value)
-                || $this->validationService->validateValue($themeId, $sectionCode, $fieldCode, $value) !== null
-            ) {
-                continue;
-            }
-            $valid[$path] = $value;
         }
 
         return $valid;

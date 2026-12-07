@@ -204,15 +204,15 @@ class ConfigProvider
     }
 
     /**
-     * Get a specific field
+     * Get a specific field, looking through the whole theme chain.
      */
     public function getField(int $themeId, string $sectionCode, string $fieldCode): ?array
     {
-        $config = $this->getConfiguration($themeId);
+        $config = $this->getConfigurationWithInheritance($themeId);
         foreach ($config['sections'] ?? [] as $section) {
-            if ($section['id'] === $sectionCode) {
+            if (($section['id'] ?? null) === $sectionCode) {
                 foreach ($section['settings'] ?? [] as $setting) {
-                    if ($setting['id'] === $fieldCode) {
+                    if (($setting['id'] ?? null) === $fieldCode) {
                         return $setting;
                     }
                 }

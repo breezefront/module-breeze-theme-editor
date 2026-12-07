@@ -138,7 +138,7 @@ define([
                         minute: '2-digit'
                     }),
                     description: pub.description || '',
-                    publishedBy: pub.publishedByName || pub.publishedByEmail || 'Unknown',
+                    publishedBy: pub.publishedByName || 'Unknown',
                     changesCount: pub.changesCount || 0,
                     // Extract emoji if present in title
                     emoji: this._extractEmoji(pub.title)

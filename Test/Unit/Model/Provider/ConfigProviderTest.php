@@ -335,6 +335,40 @@ class ConfigProviderTest extends TestCase
         $this->markTestSkipped('Requires file I/O mocking - better suited for integration tests');
     }
 
+    public function testGetFieldFindsFieldInheritedFromParentTheme(): void
+    {
+        $this->seedInheritedConfig(20, [
+            'sections' => [
+                ['id' => 'header', 'settings' => [['id' => 'logo', 'type' => 'text']]],
+            ],
+        ]);
+
+        $this->assertSame(['id' => 'logo', 'type' => 'text'], $this->configProvider->getField(20, 'header', 'logo'));
+    }
+
+    public function testGetFieldSkipsRefEntriesWithoutId(): void
+    {
+        $this->seedInheritedConfig(20, [
+            'sections' => [
+                ['ref' => 'general'],
+                ['id' => 'typography', 'settings' => [
+                    ['ref' => 'general.primary_color'],
+                    ['id' => 'size', 'type' => 'number'],
+                ]],
+            ],
+        ]);
+
+        $this->assertSame('number', $this->configProvider->getField(20, 'typography', 'size')['type']);
+        $this->assertNull($this->configProvider->getField(20, 'typography', 'missing'));
+    }
+
+    private function seedInheritedConfig(int $themeId, array $config): void
+    {
+        $property = new \ReflectionProperty(ConfigProvider::class, 'configCache');
+        $property->setAccessible(true);
+        $property->setValue($this->configProvider, ['inherited_' . $themeId => $config]);
+    }
+
     /**
      * Test 14: mergeSections handles empty settings arrays
      */

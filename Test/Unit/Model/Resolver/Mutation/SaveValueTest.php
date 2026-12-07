@@ -22,6 +22,7 @@ use Swissup\BreezeThemeEditor\Api\Data\ScopeInterface;
 
 class SaveValueTest extends TestCase
 {
+    private \Swissup\BreezeThemeEditor\Model\Service\ValidationService $validationService;
     private SaveValue $mutation;
     private ValueRepositoryInterface $valueRepository;
     private ValueService $valueService;
@@ -43,6 +44,10 @@ class SaveValueTest extends TestCase
         $this->userResolver = $this->createMock(UserResolver::class);
         $this->themeResolver = $this->createMock(ThemeResolver::class);
         $this->configProvider = $this->createMock(ConfigProvider::class);
+        $this->configProvider->method('getField')->willReturn(['id' => 'field', 'type' => 'text']);
+        $this->validationService = new \Swissup\BreezeThemeEditor\Model\Service\ValidationService(
+            $this->configProvider
+        );
         $this->scopeFactory = $this->createMock(ScopeFactory::class);
         $this->scopeMock    = $this->createMock(ScopeInterface::class);
         $this->scopeFactory->method('create')->willReturnCallback(
@@ -64,7 +69,8 @@ class SaveValueTest extends TestCase
             $this->userResolver,
             $this->themeResolver,
             $this->configProvider,
-            $this->scopeFactory
+            $this->scopeFactory,
+            $this->validationService
         );
     }
 

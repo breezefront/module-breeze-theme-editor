@@ -378,7 +378,7 @@ type BreezeThemeEditorPublication {
     publishedAt: String!
     publishedBy: Int!
     publishedByName: String
-    publishedByEmail: String
+    publishedByEmail: String @deprecated(reason: "Always null. Use publishedByName.")
     isRollback: Boolean!
     rollbackFrom: Int
     changesCount: Int!

@@ -8,13 +8,13 @@ use Magento\Framework\App\ResourceConnection;
 /**
  * Admin User Loader utility
  *
- * Loads admin user data (name, email) by user ID.
+ * Loads admin user data (username and name) by user ID.
  * Implements per-request caching to avoid repeated DB queries.
  */
 class AdminUserLoader
 {
     /**
-     * @var array<int, array{username: string, email: string, firstname: string, lastname: string, fullname: string}|null>
+     * @var array<int, array{username: string, firstname: string, lastname: string, fullname: string}|null>
      */
     private array $cache = [];
 
@@ -26,7 +26,7 @@ class AdminUserLoader
      * Get admin user data by user ID.
      *
      * @param int $userId
-     * @return array{username: string, email: string, firstname: string, lastname: string, fullname: string}|null
+     * @return array{username: string, firstname: string, lastname: string, fullname: string}|null
      */
     public function getUserData(int $userId): ?array
     {
@@ -38,7 +38,7 @@ class AdminUserLoader
         $tableName  = $this->resourceConnection->getTableName('admin_user');
 
         $select = $connection->select()
-            ->from($tableName, ['username', 'email', 'firstname', 'lastname'])
+            ->from($tableName, ['username', 'firstname', 'lastname'])
             ->where('user_id = ?', $userId)
             ->limit(1);
 
@@ -53,7 +53,7 @@ class AdminUserLoader
      * Get multiple users data at once (optimised for batch loading).
      *
      * @param int[] $userIds
-     * @return array<int, array{username: string, email: string, firstname: string, lastname: string, fullname: string}>
+     * @return array<int, array{username: string, firstname: string, lastname: string, fullname: string}>
      */
     public function getMultipleUsersData(array $userIds): array
     {
@@ -68,7 +68,7 @@ class AdminUserLoader
             $tableName  = $this->resourceConnection->getTableName('admin_user');
 
             $select = $connection->select()
-                ->from($tableName, ['user_id', 'username', 'email', 'firstname', 'lastname'])
+                ->from($tableName, ['user_id', 'username', 'firstname', 'lastname'])
                 ->where('user_id IN (?)', $uncachedIds);
 
             foreach ($connection->fetchAll($select) as $user) {
@@ -96,17 +96,17 @@ class AdminUserLoader
     /**
      * Build a normalised user-data array from a raw DB row.
      *
-     * @param array{username: string, email: string, firstname: string, lastname: string} $user
-     * @return array{username: string, email: string, firstname: string, lastname: string, fullname: string}
+     * @param array{username: string, firstname: string, lastname: string} $user
+     * @return array{username: string, firstname: string, lastname: string, fullname: string}
      */
     private function buildUserData(array $user): array
     {
         return [
             'username'  => $user['username']  ?? '',
-            'email'     => $user['email']     ?? '',
             'firstname' => $user['firstname'] ?? '',
             'lastname'  => $user['lastname']  ?? '',
-            'fullname'  => trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? '')),
+            'fullname'  => trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? ''))
+                ?: ($user['username'] ?? ''),
         ];
     }
 }

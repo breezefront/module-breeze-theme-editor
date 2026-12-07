@@ -37,6 +37,7 @@ class BreezeThemeEditorTest extends TestCase
     /** @var array<string, string> field path => validation error */
     private array $invalidFields = [];
     private bool $storeIsSetUp = false;
+    private bool $validationThrows = false;
     private BreezeThemeEditor $helper;
 
     protected function setUp(): void
@@ -58,7 +59,12 @@ class BreezeThemeEditorTest extends TestCase
         $this->response     = $this->createMock(HttpResponse::class);
         $this->validationService = $this->createMock(ValidationService::class);
         $this->validationService->method('validateValue')->willReturnCallback(
-            fn ($themeId, $section, $field) => $this->invalidFields[$section . '/' . $field] ?? null
+            function ($themeId, $section, $field) {
+                if ($this->validationThrows) {
+                    throw new \RuntimeException('Theme has no settings.json');
+                }
+                return $this->invalidFields[$section . '/' . $field] ?? null;
+            }
         );
 
         $this->helper = new BreezeThemeEditor(
@@ -382,10 +388,11 @@ class BreezeThemeEditorTest extends TestCase
     /**
      * @test
      */
-    public function testOverrideWithMarkupFallsBackToDb(): void
+    public function testOverrideValidationErrorFallsBackToDbInsteadOfBreakingThePage(): void
     {
         $this->signIn();
-        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => '<img src=x onerror=alert(1)>']);
+        $this->validationThrows = true;
+        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => 'preview']);
 
         $this->statusProvider->method('getStatusId')->willReturn(2);
         $this->valueInheritanceResolver->method('resolveSingleValue')

@@ -135,7 +135,7 @@ class PublishTest extends TestCase
         $this->assertEquals(100, $result['publication']['publicationId']);
         $this->assertEquals('v1.0 Release', $result['publication']['title']);
         $this->assertEquals('john_doe', $result['publication']['publishedByName']);
-        $this->assertEquals('john@example.com', $result['publication']['publishedByEmail']);
+        $this->assertNull($result['publication']['publishedByEmail']);
         $this->assertEquals(3, $result['publication']['changesCount']);
         $this->assertTrue($result['publication']['canRollback']);
     }
@@ -536,7 +536,7 @@ class PublishTest extends TestCase
         );
 
         $this->assertEquals('jane_smith', $result['publication']['publishedByName']);
-        $this->assertEquals('jane@example.com', $result['publication']['publishedByEmail']);
+        $this->assertNull($result['publication']['publishedByEmail']);
     }
 
     /**

@@ -13,9 +13,12 @@ class TestRunner extends Template
      */
     public function shouldRenderTests()
     {
-        $request = $this->getRequest();
-        $jstest = $request->getParam('jstest');
-        
+        if ($this->_appState->getMode() !== \Magento\Framework\App\State::MODE_DEVELOPER) {
+            return false;
+        }
+
+        $jstest = $this->getRequest()->getParam('jstest');
+
         return $jstest === 'true' || $jstest === '1';
     }
     
