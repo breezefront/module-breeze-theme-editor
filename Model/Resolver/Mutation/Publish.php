@@ -102,7 +102,7 @@ class Publish extends AbstractMutationResolver
                 'publishedAt' => $result['publishedAt'],
                 'publishedBy' => $result['publishedBy'],
                 'publishedByName' => $userMetadata['username'] ?? null,
-                'publishedByEmail' => $userMetadata['email'] ?? null,
+                'publishedByEmail' => null,
                 'isRollback' => $result['isRollback'],
                 'rollbackFrom' => null,
                 'changesCount' => $result['changesCount'],

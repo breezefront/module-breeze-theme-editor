@@ -54,7 +54,6 @@ class AdminUserLoaderTest extends TestCase
     {
         $this->connection->method('fetchRow')->willReturn([
             'username'  => 'admin',
-            'email'     => 'admin@example.com',
             'firstname' => 'John',
             'lastname'  => 'Doe',
         ]);
@@ -62,8 +61,19 @@ class AdminUserLoaderTest extends TestCase
         $result = $this->loader->getUserData(1);
 
         $this->assertSame('admin', $result['username']);
-        $this->assertSame('admin@example.com', $result['email']);
+        $this->assertArrayNotHasKey('email', $result);
         $this->assertSame('John Doe', $result['fullname']);
+    }
+
+    public function testFullnameFallsBackToUsernameWhenNameIsEmpty(): void
+    {
+        $this->connection->method('fetchRow')->willReturn([
+            'username'  => 'editor',
+            'firstname' => '',
+            'lastname'  => '',
+        ]);
+
+        $this->assertSame('editor', $this->loader->getUserData(1)['fullname']);
     }
 
     public function testCachesUserDataAfterFirstLoad(): void

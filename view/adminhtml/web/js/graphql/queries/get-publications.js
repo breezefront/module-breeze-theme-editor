@@ -17,7 +17,6 @@ define([
                     description
                     publishedAt
                     publishedByName
-                    publishedByEmail
                     isRollback
                     rollbackFrom
                     changesCount

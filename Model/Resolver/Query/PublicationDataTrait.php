@@ -40,7 +40,7 @@ trait PublicationDataTrait
      * Format a publication model into a GraphQL-ready data array.
      *
      * @param object     $publication Publication model instance
-     * @param array      $userData    Resolved admin user data (fullname, username, email)
+     * @param array      $userData    Resolved admin user data (fullname, username)
      * @param array|null $changes     Pre-built changelog entries; null when not loaded
      * @return array
      */
@@ -58,8 +58,8 @@ trait PublicationDataTrait
             'description'      => $publication->getDescription(),
             'publishedAt'      => $publication->getPublishedAt(),
             'publishedBy'      => $publication->getPublishedBy(),
-            'publishedByName'  => $userData['fullname'] ?? $userData['username'] ?? null,
-            'publishedByEmail' => $userData['email'] ?? null,
+            'publishedByName'  => ($userData['fullname'] ?? '') ?: ($userData['username'] ?? null),
+            'publishedByEmail' => null,
             'isRollback'       => (bool)$publication->getIsRollback(),
             'rollbackFrom'     => $publication->getRollbackFrom(),
             'changesCount'     => $publication->getChangesCount(),
