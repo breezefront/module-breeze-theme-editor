@@ -46,6 +46,11 @@
     var leaving = false;
     var stayTimer = null;
     var STAY_TIMEOUT = 3000;
+    var pageId = newPageId();
+
+    function newPageId() {
+        return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
 
     function post(type, payload, id) {
         var message = { bte: 1, type: type, payload: payload || {} };
@@ -61,7 +66,8 @@
             url: location.href,
             bodyClass: document.body ? document.body.className : '',
             readyState: document.readyState,
-            hasPublishedStyle: !!document.getElementById(STYLE_ORDER[0])
+            hasPublishedStyle: !!document.getElementById(STYLE_ORDER[0]),
+            pageId: pageId
         };
     }
 
@@ -438,7 +444,7 @@
         clearTimeout(stayTimer);
         if (!leaving) {
             leaving = true;
-            post('leaving');
+            post('leaving', { pageId: pageId });
         }
 
         // beforeunload also fires for clicks that do not leave the page (a
@@ -461,6 +467,16 @@
     // pagehide alone often fires too late for the message to reach the parent.
     window.addEventListener('beforeunload', announceLeaving);
     window.addEventListener('pagehide', announceLeaving);
+    window.addEventListener('pageshow', function (event) {
+        if (!event.persisted) {
+            return;
+        }
+        clearTimeout(stayTimer);
+        leaving = false;
+        // The bridge does not trust a ready from a page that announced leaving.
+        pageId = newPageId();
+        announce();
+    });
 
     window.bteAgent = { version: 1 };
 

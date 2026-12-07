@@ -38,6 +38,8 @@ define([
     function resetState() {
         state = {
             ready: false,
+            pageId: null,
+            leftPageId: null,
             origin: null,
             url: null,
             bodyClass: '',
@@ -97,6 +99,7 @@ define([
     function onReady(event, snapshot) {
         clearTimeout(connectTimer);
         state.ready = true;
+        state.pageId = snapshot.pageId || null;
         state.origin = event.origin;
         applySnapshot(snapshot);
         styles = {};
@@ -170,6 +173,7 @@ define([
                 break;
             case 'leaving':
                 state.ready = false;
+                state.leftPageId = (data.payload || {}).pageId || null;
                 emitter.trigger('leaving');
                 break;
         }
@@ -191,13 +195,25 @@ define([
         }
     }
 
+    /**
+     * A page that announced leaving can still post ready from its stay timer
+     * when the next page is slow to arrive. Once the iframe has loaded a new
+     * document, only a ready from another page means an agent is listening.
+     *
+     * @returns {Boolean}
+     */
+    function hasCurrentAgent() {
+        return state.ready && (!state.pageId || state.pageId !== state.leftPageId);
+    }
+
     function onIframeLoad() {
         clearTimeout(connectTimer);
-        if (state.ready || isAdminRedirectPage()) {
+        if (hasCurrentAgent() || isAdminRedirectPage()) {
             return;
         }
+        state.ready = false;
         connectTimer = setTimeout(function () {
-            if (!state.ready) {
+            if (!hasCurrentAgent()) {
                 log.warn('Preview agent did not connect after the iframe loaded');
                 emitter.trigger('disconnected');
                 $(document).trigger('bte:previewDisconnected');
@@ -310,6 +326,8 @@ define([
             pending = {};
             queue = [];
             clearTimeout(connectTimer);
+            $(Constants.SELECTORS.IFRAME).off('.bte-preview-bridge');
+            started = false;
             emitter.off();
             resetState();
         }

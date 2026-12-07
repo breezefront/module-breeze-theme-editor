@@ -8,7 +8,9 @@
  *  - page state from the agent is readable synchronously;
  *  - messages from anything but the preview iframe, or from another origin
  *    after the handshake, are ignored;
- *  - request() resolves with the agent's reply.
+ *  - request() resolves with the agent's reply;
+ *  - after an iframe load, a ready from the page that announced leaving does
+ *    not count as connected, so a page without an agent is reported.
  */
 define([
     'jquery',
@@ -60,6 +62,26 @@ define([
                 hasPublishedStyle: true
             }, payload || {})
         });
+    }
+
+    function leave(env, pageId) {
+        fromAgent(env.iframe.contentWindow, ORIGIN, { bte: 1, type: 'leaving', payload: { pageId: pageId } });
+    }
+
+    function watchDisconnect() {
+        var watch = { count: 0 };
+
+        jest.useFakeTimers();
+        PreviewBridge.start();
+        $(document).on('bte:previewDisconnected.bridgeTest', function () {
+            watch.count++;
+        });
+        watch.stop = function () {
+            $(document).off('.bridgeTest');
+            jest.useRealTimers();
+        };
+
+        return watch;
     }
 
     return TestFramework.suite('Preview Bridge', {
@@ -140,6 +162,91 @@ define([
                 tearDown();
             }
         },
+
+        'a slow page re-announcing itself does not hide a next page without agent': function () {
+            var env = setUp();
+            var disconnected = watchDisconnect();
+
+            try {
+                announce(env, { pageId: 'old' });
+                leave(env, 'old');
+                // The old page's stay timer fired before the next page arrived.
+                announce(env, { pageId: 'old' });
+                this.assertTrue(PreviewBridge.isReady(), 'old page still answers while the server is slow');
+
+                $(env.iframe).trigger('load');
+                this.assertTrue(!PreviewBridge.isReady(), 'old page is gone once the iframe loaded');
+
+                PreviewBridge.send('style.upsert', { id: 'bte-live-preview', css: ':root{}' });
+                this.assertEquals(env.posted.length, 0, 'commands queued, not posted to a page without agent');
+
+                jest.advanceTimersByTime(8000);
+                this.assertEquals(disconnected.count, 1, 'bte:previewDisconnected fired');
+            } finally {
+                disconnected.stop();
+                tearDown();
+            }
+        },
+
+        'a slow page followed by a page with an agent stays connected': function () {
+            var env = setUp();
+            var disconnected = watchDisconnect();
+
+            try {
+                announce(env, { pageId: 'old' });
+                leave(env, 'old');
+                announce(env, { pageId: 'old' });
+                announce(env, { pageId: 'new', url: ORIGIN + '/gear.html' });
+                $(env.iframe).trigger('load');
+
+                this.assertTrue(PreviewBridge.isReady(), 'new page connected');
+                PreviewBridge.send('style.upsert', { id: 'bte-live-preview', css: ':root{}' });
+                this.assertEquals(env.posted.length, 1, 'commands go straight out');
+
+                jest.advanceTimersByTime(8000);
+                this.assertEquals(disconnected.count, 0, 'no disconnect warning');
+            } finally {
+                disconnected.stop();
+                tearDown();
+            }
+        },
+
+        'the next page announcing itself after the load event connects': function () {
+            var env = setUp();
+            var disconnected = watchDisconnect();
+
+            try {
+                announce(env, { pageId: 'old' });
+                leave(env, 'old');
+                $(env.iframe).trigger('load');
+                announce(env, { pageId: 'new' });
+
+                jest.advanceTimersByTime(8000);
+                this.assertTrue(PreviewBridge.isReady(), 'connected');
+                this.assertEquals(disconnected.count, 0, 'no disconnect warning');
+            } finally {
+                disconnected.stop();
+                tearDown();
+            }
+        },
+
+        'an agent without page ids keeps the previous behaviour': function () {
+            var env = setUp();
+            var disconnected = watchDisconnect();
+
+            try {
+                announce(env);
+                $(env.iframe).trigger('load');
+
+                jest.advanceTimersByTime(8000);
+                this.assertTrue(PreviewBridge.isReady(), 'still connected');
+                this.assertEquals(disconnected.count, 0, 'no disconnect warning');
+            } finally {
+                disconnected.stop();
+                tearDown();
+            }
+        },
+
 
         'after the handshake, messages from another origin are ignored': function () {
             var env = setUp();
