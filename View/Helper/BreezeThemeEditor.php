@@ -155,26 +155,25 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
      */
     private function filterValidOverrides(array $overrides): array
     {
+        $valid = [];
         try {
             $themeId = $this->themeResolver->getThemeIdByStoreId((int)$this->storeManager->getStore()->getId());
+            foreach ($overrides as $path => $value) {
+                if (!is_string($path) || !is_scalar($value)) {
+                    continue;
+                }
+                [$sectionCode, $fieldCode] = $this->parsePath($path);
+                $value = (string)$value;
+                if ($sectionCode === ''
+                    || CssSafety::containsMarkup($value)
+                    || $this->validationService->validateValue($themeId, $sectionCode, $fieldCode, $value) !== null
+                ) {
+                    continue;
+                }
+                $valid[$path] = $value;
+            }
         } catch (\Throwable) {
             return [];
-        }
-
-        $valid = [];
-        foreach ($overrides as $path => $value) {
-            if (!is_string($path) || !is_scalar($value)) {
-                continue;
-            }
-            [$sectionCode, $fieldCode] = $this->parsePath($path);
-            $value = (string)$value;
-            if ($sectionCode === ''
-                || CssSafety::containsMarkup($value)
-                || $this->validationService->validateValue($themeId, $sectionCode, $fieldCode, $value) !== null
-            ) {
-                continue;
-            }
-            $valid[$path] = $value;
         }
 
         return $valid;
