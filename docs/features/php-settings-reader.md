@@ -27,6 +27,26 @@ The nullsafe operator `?->` is standard PHP 8 syntax and guards against `null` i
 
 ---
 
+## Escaping Output
+
+`get()` returns the stored string as typed in the editor. The editor rejects HTML markup, but quotes, `javascript:` URLs and other context-breaking text can still get through, so escape every value for the place it is printed, as you would any other data:
+
+```php
+<h2><?= $escaper->escapeHtml($breezeThemeEditor?->get('hero/title')) ?></h2>
+
+<div class="hero" data-layout="<?= $escaper->escapeHtmlAttr($breezeThemeEditor?->get('hero/layout')) ?>">
+
+<a href="<?= $escaper->escapeUrl($breezeThemeEditor?->get('hero/link')) ?>">
+
+<script>
+    var heroDelay = <?= (int) $breezeThemeEditor?->get('hero/delay') ?>;
+</script>
+```
+
+Comparisons through `is()` or `switch` need no escaping — only printed values do.
+
+---
+
 ## API
 
 | Method | Signature | Description |
@@ -68,6 +88,7 @@ A setting without a `property` key does not generate any CSS but is still readab
 - Always reads **published** values for the **current store view**.
 - Values are cached in-memory for the duration of the request.
 - If a `.phtml` template is rendered inside a cached block, `$breezeThemeEditor->get()` is called once and the result is cached with the block HTML. Include the setting value in `getCacheKeyInfo()` of your block if the output depends on it.
+- In the editor's preview, pending values are shown instead, and block cache is skipped for that request so they never reach visitors.
 
 ---
 

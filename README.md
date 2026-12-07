@@ -303,6 +303,16 @@ requests only. If your web server, CDN or WAF adds `X-Frame-Options` or a
 `Content-Security-Policy: frame-ancestors` header itself, allow the admin
 origin to frame the storefront, or the preview frame stays blank.
 
+### Content Security Policy
+
+Theme settings end up in the storefront stylesheet, and fields of type `code`
+add their CSS as written. Anyone who can publish can therefore make the
+storefront load fonts, images or stylesheets from other hosts. If that matters
+for your store, enable a storefront CSP (Magento_Csp in restrict mode) and
+allow-list only the hosts you use in `style-src`, `font-src` and `img-src` —
+for example `fonts.googleapis.com` and `fonts.gstatic.com` when the theme uses
+Google Fonts.
+
 ## 🔐 Sites Behind HTTP Basic Auth
 
 On staging sites protected by HTTP Basic Auth (`.htaccess`), the browser keeps
