@@ -19,7 +19,8 @@ class ApplyPreset extends AbstractSaveMutation
         protected \Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver $themeResolver,
         protected \Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider $configProvider,
         protected \Swissup\BreezeThemeEditor\Model\Data\ScopeFactory $scopeFactory,
-        private PresetService $presetManager
+        private PresetService $presetManager,
+        protected \Swissup\BreezeThemeEditor\Model\Service\ValidationService $validationService
     ) {
         parent::__construct(
             $valueRepository,
@@ -28,7 +29,8 @@ class ApplyPreset extends AbstractSaveMutation
             $userResolver,
             $themeResolver,
             $configProvider,
-            $scopeFactory
+            $scopeFactory,
+            $validationService
         );
     }
 

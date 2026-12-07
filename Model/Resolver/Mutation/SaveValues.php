@@ -24,7 +24,7 @@ class SaveValues extends AbstractSaveMutation
 
         // Build array of ValueInterface models
         foreach ($values as $val) {
-            $this->assertNoMarkup($val['sectionCode'], $val['fieldCode'], $val['value']);
+            $this->assertValid((int)$params['themeId'], $val['sectionCode'], $val['fieldCode'], $val['value']);
         }
 
         $valueModels = [];

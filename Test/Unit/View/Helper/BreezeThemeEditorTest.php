@@ -388,21 +388,6 @@ class BreezeThemeEditorTest extends TestCase
     /**
      * @test
      */
-    public function testOverrideWithMarkupFallsBackToDb(): void
-    {
-        $this->signIn();
-        $this->params['bte_php_preview'] = json_encode(['php_test/text_value' => '<img src=x onerror=alert(1)>']);
-
-        $this->statusProvider->method('getStatusId')->willReturn(2);
-        $this->valueInheritanceResolver->method('resolveSingleValue')
-            ->willReturn(['value' => 'hello', 'isInherited' => false, 'inheritedFrom' => null, 'inheritanceLevel' => 0]);
-
-        $this->assertSame('hello', $this->helper->get('php_test/text_value'));
-    }
-
-    /**
-     * @test
-     */
     public function testOverrideValidationErrorFallsBackToDbInsteadOfBreakingThePage(): void
     {
         $this->signIn();

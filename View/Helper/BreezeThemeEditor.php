@@ -16,7 +16,6 @@ use Swissup\BreezeThemeEditor\Model\Service\ValidationService;
 use Swissup\BreezeThemeEditor\Model\Service\ValueInheritanceResolver;
 use Swissup\BreezeThemeEditor\Model\StatusCode;
 use Swissup\BreezeThemeEditor\Api\View\Helper\BreezeThemeEditorInterface;
-use Swissup\BreezeThemeEditor\Model\Utility\CssSafety;
 use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
 
 /**
@@ -165,7 +164,6 @@ class BreezeThemeEditor implements BreezeThemeEditorInterface
                 [$sectionCode, $fieldCode] = $this->parsePath($path);
                 $value = (string)$value;
                 if ($sectionCode === ''
-                    || CssSafety::containsMarkup($value)
                     || $this->validationService->validateValue($themeId, $sectionCode, $fieldCode, $value) !== null
                 ) {
                     continue;

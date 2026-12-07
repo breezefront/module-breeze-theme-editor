@@ -51,6 +51,43 @@ class ValidationServiceTest extends TestCase
         $this->assertSame('Field title is required', $result);
     }
 
+    public function testZeroSatisfiesRequiredField(): void
+    {
+        $this->configProvider->method('getField')->willReturn(['type' => 'number', 'required' => true]);
+
+        $this->assertNull($this->service->validateValue(1, 'layout', 'columns', '0'));
+    }
+
+    public function testWhitespaceOnlyFailsRequiredField(): void
+    {
+        $this->configProvider->method('getField')->willReturn(['type' => 'text', 'required' => true]);
+
+        $this->assertSame('Field title is required', $this->service->validateValue(1, 'general', 'title', '   '));
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function markupProvider(): array
+    {
+        return [
+            'closing style tag' => ['1px; } </style><script>alert(1)</script>'],
+            'html comment'      => ['<!-- x'],
+            'image tag'         => ['<img src=x onerror=alert(1)>'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('markupProvider')]
+    public function testRejectsMarkupBeforeLookingUpTheField(string $value): void
+    {
+        $this->configProvider->expects($this->never())->method('getField');
+
+        $this->assertSame(
+            'Value of general.title must not contain HTML markup',
+            $this->service->validateValue(1, 'general', 'title', $value)
+        );
+    }
+
     public function testPassesWhenRequiredFieldHasValue(): void
     {
         $this->configProvider

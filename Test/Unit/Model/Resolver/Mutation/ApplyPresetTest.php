@@ -23,6 +23,7 @@ use Swissup\BreezeThemeEditor\Api\Data\ScopeInterface;
 
 class ApplyPresetTest extends TestCase
 {
+    private \Swissup\BreezeThemeEditor\Model\Service\ValidationService $validationService;
     private ApplyPreset $mutation;
     private ValueRepositoryInterface|MockObject $valueRepository;
     private ValueService|MockObject $valueService;
@@ -40,6 +41,7 @@ class ApplyPresetTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->validationService = $this->createMock(\Swissup\BreezeThemeEditor\Model\Service\ValidationService::class);
         $this->valueRepository = $this->createMock(ValueRepositoryInterface::class);
         $this->valueService    = $this->createMock(ValueService::class);
         $this->statusProvider  = $this->createMock(StatusProvider::class);
@@ -73,7 +75,8 @@ class ApplyPresetTest extends TestCase
             $this->themeResolver,
             $this->configProvider,
             $this->scopeFactory,
-            $this->presetService
+            $this->presetService,
+            $this->validationService
         );
     }
 

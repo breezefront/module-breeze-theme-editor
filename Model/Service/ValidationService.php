@@ -6,6 +6,7 @@ namespace Swissup\BreezeThemeEditor\Model\Service;
 use Swissup\BreezeThemeEditor\Api\Data\ValueInterface;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
 use Swissup\BreezeThemeEditor\Model\Utility\ColorConverter;
+use Swissup\BreezeThemeEditor\Model\Utility\CssSafety;
 
 class ValidationService
 {
@@ -52,6 +53,10 @@ class ValidationService
         string $fieldCode,
         string $value
     ): ? string {
+        if (CssSafety::containsMarkup($value)) {
+            return "Value of {$sectionCode}.{$fieldCode} must not contain HTML markup";
+        }
+
         $field = $this->configProvider->getField($themeId, $sectionCode, $fieldCode);
 
         if (!$field) {
@@ -59,7 +64,7 @@ class ValidationService
         }
 
         // Check required
-        if (($field['required'] ??  false) && empty($value)) {
+        if (($field['required'] ?? false) && trim($value) === '') {
             return "Field {$fieldCode} is required";
         }
 

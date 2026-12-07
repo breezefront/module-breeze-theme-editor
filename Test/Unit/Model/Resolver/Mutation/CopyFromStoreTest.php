@@ -21,6 +21,7 @@ use Swissup\BreezeThemeEditor\Api\Data\ScopeInterface;
 
 class CopyFromStoreTest extends TestCase
 {
+    private \Swissup\BreezeThemeEditor\Model\Service\ValidationService $validationService;
     private CopyFromStore $mutation;
     private ValueRepositoryInterface|MockObject $valueRepository;
     private ValueService|MockObject $valueService;
@@ -36,6 +37,7 @@ class CopyFromStoreTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->validationService = $this->createMock(\Swissup\BreezeThemeEditor\Model\Service\ValidationService::class);
         $this->valueRepository = $this->createMock(ValueRepositoryInterface::class);
         $this->valueService    = $this->createMock(ValueService::class);
         $this->statusProvider  = $this->createMock(StatusProvider::class);
@@ -61,7 +63,8 @@ class CopyFromStoreTest extends TestCase
             $this->userResolver,
             $this->themeResolver,
             $this->configProvider,
-            $this->scopeFactory
+            $this->scopeFactory,
+            $this->validationService
         );
     }
 
