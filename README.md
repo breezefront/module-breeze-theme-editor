@@ -488,6 +488,9 @@ This module includes comprehensive test coverage:
 - **Backend Tests:** 25+ PHPUnit tests for PHP code
 - **Frontend Tests:** 24 JavaScript tests for UI components
 
+Tests are not part of the Composer package — run them from a clone of the
+repository. The in-browser runner (`?jstest=1`) works in developer mode only.
+
 ### Backend PHP Tests
 
 **Using Docker (Recommended):**
