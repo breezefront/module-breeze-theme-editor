@@ -15,7 +15,7 @@ Same-origin installs use the same channel; there is one code path.
 | Admin | `Controller/Adminhtml/Editor/Iframe.php` | Adds `bte_preview_token` (signed admin user + admin origin) to the storefront URL |
 | Storefront | `Model/Preview/AgentToken.php`, `AgentContext.php` | Validate the token for the current request |
 | Storefront | `Observer/AddPreviewAgentHandle.php` + `layout/bte_preview_agent.xml` | Add the agent `<script>` with `data-admin-origin`; the block is non-cacheable, so the response never reaches FPC |
-| Storefront | `Plugin/Frontend/PreviewFrameHeaders.php` | Replace `X-Frame-Options` with an enforced `frame-ancestors 'self' <admin origin>` on preview responses only |
+| Storefront | `Plugin/Frontend/PreviewFrameHeaders.php` | Replace `X-Frame-Options` with an enforced `frame-ancestors 'self' <admin origin>` on preview responses only; every CSP header that already has `frame-ancestors` gets the admin origin added |
 | Storefront | `view/frontend/web/js/preview-agent.js` | DOM work inside the preview, plain JS (Luma, Breeze, Hyvä) |
 | Admin | `js/editor/utils/dom/preview-bridge.js` | postMessage client: queue, page state, request/reply |
 
@@ -25,16 +25,18 @@ Envelope: `{bte: 1, type, payload, id?}`. The agent accepts only
 `event.source === window.parent && event.origin === data-admin-origin` and
 posts only to that origin. The bridge accepts only messages whose source is
 `#bte-iframe`'s window and, after the handshake, whose origin is the one the
-agent announced from.
+agent announced from. A `ready` is accepted only from an origin in the
+toolbar config's `previewOrigins` (base URLs of all store views plus the admin
+host); without that list no page can connect.
 
 Agent → admin
 
 | Type | Payload | When |
 |------|---------|------|
-| `ready` | `{url, bodyClass, readyState, hasPublishedStyle}` | Every page, at DOMContentLoaded |
+| `ready` | `{url, bodyClass, readyState, hasPublishedStyle, pageId}` | Every page, at DOMContentLoaded; again after `leaving` if the page is still there 3 s later; on a back-forward cache restore, with a new `pageId` |
 | `location` | `{url, bodyClass, …}` | `pushState` / `replaceState` / `popstate` / `hashchange` |
 | `docClick` | — | Any click in the page (closes colour popups) |
-| `leaving` | — | `beforeunload` / `pagehide` |
+| `leaving` | `{pageId}` | `beforeunload` / `pagehide` |
 | `reply` | command result | Answer to a command that carried an `id` |
 
 Admin → agent
@@ -50,7 +52,16 @@ Admin → agent
 | `navigate` | `{url}` |
 
 Commands sent while no agent is connected wait in the bridge and go out, in
-order, to the next page that announces itself. Page state (`getUrl()`,
+order, to the next page that announces itself.
+
+`pageId` is random per page load. `beforeunload` also fires when the page
+stays (a download link, a cancelled leave prompt), so the agent re-announces
+itself after 3 s. When the server is slow, that `ready` comes from the old page
+just before the next one replaces it. On the iframe `load` event the bridge
+therefore counts the preview as connected only if the last `ready` came from a
+different page than the last `leaving`. Otherwise it drops the connection,
+queues commands again, and reports `bte:previewDisconnected` if no new page
+connects within 8 s. Page state (`getUrl()`,
 `getBodyClass()`, `hasStyle()`) is readable synchronously from the bridge.
 
 ## Navigation
