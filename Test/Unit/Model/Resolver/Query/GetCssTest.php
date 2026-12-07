@@ -14,6 +14,7 @@ use Swissup\BreezeThemeEditor\Model\Service\CssGenerator;
 use Swissup\BreezeThemeEditor\Model\Provider\StatusProvider;
 use Swissup\BreezeThemeEditor\Model\Utility\ThemeResolver;
 use Swissup\BreezeThemeEditor\Model\Utility\UserResolver;
+use Magento\GraphQl\Model\Query\ContextInterface;
 use Swissup\BreezeThemeEditor\Model\Service\ValueService;
 use Swissup\BreezeThemeEditor\Model\Provider\ConfigProvider;
 use Swissup\BreezeThemeEditor\Api\ChangelogRepositoryInterface;
@@ -153,8 +154,10 @@ class GetCssTest extends TestCase
         
         $this->cssGeneratorMock->expects($this->once())
             ->method('generate')
-            ->with(1, $this->isInstanceOf(ScopeInterface::class), 'DRAFT')
+            ->with(1, $this->isInstanceOf(ScopeInterface::class), 'DRAFT', 5)
             ->willReturn($expectedCss);
+        $context = $this->createMock(ContextInterface::class);
+        $this->userResolverMock->method('getCurrentUserId')->with($context)->willReturn(5);
         
         $args = [
             'scope' => ['type' => 'stores', 'scopeId' => 1],
@@ -166,7 +169,7 @@ class GetCssTest extends TestCase
         
         $result = $this->getCss->resolve(
             $this->fieldMock,
-            $this->contextMock,
+            $context,
             $this->infoMock,
             null,
             $args
