@@ -11,8 +11,9 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/config-manager',
-    'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager'
-], function (TestFramework, IframeHelper, PreviewBridge, configManager, scopeManager) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/preview-token'
+], function (TestFramework, IframeHelper, PreviewBridge, configManager, scopeManager, PreviewToken) {
     'use strict';
 
     var CURRENT = 'https://shop.example.it/sale.html?___store=it&bte_preview_token=signed.abc&jstest=1';
@@ -28,6 +29,17 @@ define([
         } finally {
             PreviewBridge.getUrl = originalUrl;
             PreviewBridge.getOrigin = originalOrigin;
+        }
+    }
+
+    function withToken(token, fn) {
+        var originalGet = PreviewToken.get;
+
+        PreviewToken.get = function () { return token; };
+        try {
+            fn();
+        } finally {
+            PreviewToken.get = originalGet;
         }
     }
 
@@ -126,6 +138,55 @@ define([
             } finally {
                 iframe.remove();
                 others.forEach(function (el) { el.id = 'bte-iframe'; });
+            }
+        },
+
+        'withPreviewParams() uses the refreshed token, not the one the page on show carries': function () {
+            withToken('refreshed.token', function () {
+                withBridge(CURRENT, 'https://shop.example.it', function () {
+                    var url = new URL(IframeHelper.withPreviewParams('https://shop.example.it/home?bcb_preview=1'));
+
+                    this.assertEquals(url.searchParams.get('bte_preview_token'), 'refreshed.token', 'refreshed token');
+                    this.assertEquals(url.searchParams.get('___store'), 'it', 'store still from the page');
+                }.bind(this));
+            }.bind(this));
+        },
+
+        'withCurrentToken() replaces the token of a preview URL': function () {
+            withToken('refreshed.token', function () {
+                var url = new URL(IframeHelper.withCurrentToken(CURRENT + '&bte_php_preview=%7B%7D'));
+
+                this.assertEquals(url.searchParams.get('bte_preview_token'), 'refreshed.token', 'token replaced');
+                this.assertEquals(url.searchParams.get('bte_php_preview'), '{}', 'other params kept');
+            }.bind(this));
+            withToken('', function () {
+                this.assertEquals(IframeHelper.withCurrentToken(CURRENT), CURRENT, 'unchanged without a token');
+            }.bind(this));
+        },
+
+        'reloadPreview() reopens the URL the agent reported, with the current token': function () {
+            var frame = { contentWindow: { location: { href: 'https://shop.example.it/sale.html?___store=it' } } };
+            var originalGetIframe = IframeHelper.getIframe;
+            var originalReady = PreviewBridge.isReady;
+
+            IframeHelper.getIframe = function () { return frame; };
+            PreviewBridge.isReady = function () { return true; };
+            try {
+                withToken('refreshed.token', function () {
+                    withBridge(CURRENT + '&bte_php_preview=%7B%7D#reviews', 'https://shop.example.it', function () {
+                        var url;
+
+                        IframeHelper.reloadPreview();
+                        url = new URL(frame.contentWindow.location.href);
+                        this.assertEquals(url.pathname, '/sale.html', 'same page');
+                        this.assertEquals(url.searchParams.get('bte_preview_token'), 'refreshed.token', 'current token');
+                        this.assertEquals(url.searchParams.get('bte_php_preview'), '{}', 'pending PHP values kept');
+                        this.assertEquals(url.hash, '', 'fragment dropped');
+                    }.bind(this));
+                }.bind(this));
+            } finally {
+                IframeHelper.getIframe = originalGetIframe;
+                PreviewBridge.isReady = originalReady;
             }
         },
 

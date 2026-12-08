@@ -13,8 +13,10 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
     'Swissup_BreezeThemeEditor/js/editor/constants',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
-    'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager'
-], function ($, StorageHelper, urlBuilder, configManager, Logger, Constants, PreviewBridge, scopeManager) {
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/scope-manager',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/preview-token'
+], function ($, StorageHelper, urlBuilder, configManager, Logger, Constants, PreviewBridge, scopeManager,
+             PreviewToken) {
     'use strict';
 
     var log = Logger.for('utils/dom/iframe-helper');
@@ -84,8 +86,9 @@ define([
          * storefront on another domain refuses to be framed by the admin.
          *
          * Values come from the page the preview shows now. Before any page has
-         * reported itself (a builder opening its own page first), the token
-         * issued with the admin page and the selected store are used instead.
+         * reported itself (a builder opening its own page first), the selected
+         * store is used instead. The token is always this tab's current one:
+         * the page on show may still carry one that has expired since.
          * Params the URL already has are kept.
          *
          * @param {String} url
@@ -105,6 +108,9 @@ define([
             } catch (e) {
                 return url;
             }
+            if (PreviewToken.get()) {
+                source.set(TOKEN_PARAM, PreviewToken.get());
+            }
 
             PREVIEW_PARAMS.forEach(function(name) {
                 if (source.has(name) && !target.searchParams.has(name)) {
@@ -121,7 +127,7 @@ define([
          */
         _fallbackParams: function() {
             var params = new URLSearchParams();
-            var token = configManager.get().previewToken;
+            var token = PreviewToken.get();
             var storeCode = scopeManager.getStoreCode('');
 
             if (storeCode) {
@@ -135,29 +141,57 @@ define([
         },
 
         /**
-         * Reload the preview page. A cross-origin page cannot be reload()ed
-         * from here, but assigning its URL is allowed; the fragment is dropped,
-         * since assigning a URL that differs only by #hash just scrolls.
-         * Falls back to re-requesting the iframe src when no URL is known.
+         * Put this tab's current preview token into a preview URL, replacing
+         * whatever token it had.
+         *
+         * @param {String} url
+         * @returns {String}
+         */
+        withCurrentToken: function(url) {
+            var token = PreviewToken.get();
+            var target;
+
+            if (!url || !token) {
+                return url;
+            }
+            try {
+                target = new URL(url, window.location.href);
+            } catch (e) {
+                return url;
+            }
+            target.searchParams.set(TOKEN_PARAM, token);
+
+            return target.toString();
+        },
+
+        /**
+         * Reload the preview page by assigning its URL, not with
+         * location.reload(): the agent takes the preview params out of the
+         * page's own URL, and a page requested without them has no agent.
+         * The URL the connected agent reported has them; a same-origin page
+         * without an agent is read directly. The fragment is dropped, since
+         * assigning a URL that differs only by #hash just scrolls. Falls back
+         * to re-requesting the iframe src when no URL is known.
          */
         reloadPreview: function() {
             var iframe = this.getIframe();
-            var url = PreviewBridge.getUrl();
+            var url = PreviewBridge.isReady() ? PreviewBridge.getUrl() : null;
 
             if (!iframe) {
                 return;
             }
-            try {
-                iframe.contentWindow.location.reload();
+            if (!url) {
+                try {
+                    url = iframe.contentWindow.location.href;
+                } catch (e) {
+                    url = PreviewBridge.getUrl();
+                }
+            }
+            if (url && url !== 'about:blank') {
+                iframe.contentWindow.location.href = this.withCurrentToken(url.split('#')[0]);
                 return;
-            } catch (e) {
-                // cross-origin preview, handled below
             }
-            if (url) {
-                iframe.contentWindow.location.href = url.split('#')[0];
-            } else {
-                iframe.src = iframe.src; // eslint-disable-line no-self-assign
-            }
+            iframe.src = iframe.src; // eslint-disable-line no-self-assign
         },
 
         /**

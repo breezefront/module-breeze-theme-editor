@@ -215,6 +215,16 @@ class ToolbarUrlProvider
     }
 
     /**
+     * Admin endpoint that returns a fresh preview token.
+     *
+     * @return string
+     */
+    public function getPreviewTokenUrl(): string
+    {
+        return $this->urlBuilder->getUrl('breeze_editor/editor/previewToken');
+    }
+
+    /**
      * Check if jstest mode is enabled.
      *
      * @return bool

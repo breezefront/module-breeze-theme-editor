@@ -72,7 +72,7 @@ define([
             url.searchParams.delete(PREVIEW_PARAM);
         }
 
-        return url.toString();
+        return IframeHelper.withCurrentToken(url.toString());
     }
 
     /**
