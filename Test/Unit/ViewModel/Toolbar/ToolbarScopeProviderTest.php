@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Swissup\BreezeThemeEditor\Test\Unit\ViewModel\Toolbar;
 
 use Magento\Framework\App\RequestInterface;
+use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -65,18 +66,20 @@ class ToolbarScopeProviderTest extends TestCase
      * @dataProvider validScopeProvider
      */
     #[DataProvider('validScopeProvider')]
-    public function testGetScopeReturnsValidSessionValue(string $scope): void
+    public function testGetScopeReturnsValidSessionValue(string $scope, int $scopeId): void
     {
-        $this->backendSession->method('getScopeType')->willReturn($scope);
+        $this->givenSessionScope($scope, $scopeId);
+        $this->givenPreviewStore(3, 1);
+
         $this->assertSame($scope, $this->provider->getScope());
     }
 
     public static function validScopeProvider(): array
     {
         return [
-            'default'  => ['default'],
-            'websites' => ['websites'],
-            'stores'   => ['stores'],
+            'default'  => ['default', 0],
+            'websites' => ['websites', 1],
+            'stores'   => ['stores', 3],
         ];
     }
 
@@ -94,8 +97,8 @@ class ToolbarScopeProviderTest extends TestCase
     /** @test */
     public function testGetScopeIdReturnsSessionValueForStoresScope(): void
     {
-        $this->backendSession->method('getScopeType')->willReturn('stores');
-        $this->backendSession->method('getScopeId')->willReturn(5);
+        $this->givenSessionScope('stores', 5);
+        $this->givenPreviewStore(5, 1);
 
         $this->assertSame(5, $this->provider->getScopeId());
     }
@@ -103,8 +106,8 @@ class ToolbarScopeProviderTest extends TestCase
     /** @test */
     public function testGetScopeIdReturnsSessionValueForWebsitesScope(): void
     {
-        $this->backendSession->method('getScopeType')->willReturn('websites');
-        $this->backendSession->method('getScopeId')->willReturn(2);
+        $this->givenSessionScope('websites', 2);
+        $this->givenPreviewStore(5, 2);
 
         $this->assertSame(2, $this->provider->getScopeId());
     }
@@ -115,7 +118,7 @@ class ToolbarScopeProviderTest extends TestCase
         $this->backendSession->method('getScopeType')->willReturn('stores');
         $this->backendSession->method('getScopeId')->willReturn(null);
 
-        $storeMock = $this->createMock(\Magento\Store\Api\Data\StoreInterface::class);
+        $storeMock = $this->createMock(StoreInterface::class);
         $storeMock->method('getId')->willReturn(3);
         $this->storeManager->method('getStore')->willReturn($storeMock);
 
@@ -131,8 +134,71 @@ class ToolbarScopeProviderTest extends TestCase
         $websiteMock = $this->createMock(\Magento\Store\Api\Data\WebsiteInterface::class);
         $websiteMock->method('getId')->willReturn(1);
         $this->storeManager->method('getWebsite')->willReturn($websiteMock);
+        $this->givenPreviewStore(3, 1);
 
         $this->assertSame(1, $this->provider->getScopeId());
+    }
+
+    /**
+     * @test
+     * @dataProvider scopeAgainstPreviewStoreProvider
+     */
+    #[DataProvider('scopeAgainstPreviewStoreProvider')]
+    public function testScopeIsKeptOnlyWhileItContainsThePreviewStore(
+        string $sessionScope,
+        int $sessionScopeId,
+        int $previewStoreId,
+        int $previewWebsiteId,
+        string $expectedScope,
+        int $expectedScopeId
+    ): void {
+        $this->givenSessionScope($sessionScope, $sessionScopeId);
+        $this->givenPreviewStore($previewStoreId, $previewWebsiteId);
+
+        $this->assertSame($expectedScope, $this->provider->getScope());
+        $this->assertSame($expectedScopeId, $this->provider->getScopeId());
+    }
+
+    public static function scopeAgainstPreviewStoreProvider(): array
+    {
+        return [
+            'other store view in cookie'       => ['stores', 5, 7, 2, 'stores', 7],
+            'same store view in cookie'        => ['stores', 7, 7, 2, 'stores', 7],
+            'website without the store'        => ['websites', 1, 7, 2, 'stores', 7],
+            'website that holds the store'     => ['websites', 2, 7, 2, 'websites', 2],
+            'default holds every store'        => ['default', 0, 7, 2, 'default', 0],
+        ];
+    }
+
+    /** @test */
+    public function testScopeFollowsStoreCookieWhenUrlHasNoStore(): void
+    {
+        $this->givenSessionScope('stores', 5);
+        $this->request->method('getParam')->willReturnMap([['store', 0, 0]]);
+        $this->backendSession->method('getStoreId')->willReturn(4);
+
+        $storeMock = $this->createMock(StoreInterface::class);
+        $storeMock->method('getId')->willReturn(4);
+        $this->storeManager->method('getStore')->willReturn($storeMock);
+
+        $this->assertSame('stores', $this->provider->getScope());
+        $this->assertSame(4, $this->provider->getScopeId());
+    }
+
+    private function givenSessionScope(string $scope, int $scopeId): void
+    {
+        $this->backendSession->method('getScopeType')->willReturn($scope);
+        $this->backendSession->method('getScopeId')->willReturn($scopeId);
+    }
+
+    private function givenPreviewStore(int $storeId, int $websiteId): void
+    {
+        $this->request->method('getParam')->willReturnMap([['store', 0, $storeId]]);
+
+        $storeMock = $this->createMock(StoreInterface::class);
+        $storeMock->method('getId')->willReturn($storeId);
+        $storeMock->method('getWebsiteId')->willReturn($websiteId);
+        $this->storeManager->method('getStore')->willReturn($storeMock);
     }
 
     // =========================================================================

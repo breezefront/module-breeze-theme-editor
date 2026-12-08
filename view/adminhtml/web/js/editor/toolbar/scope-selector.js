@@ -144,6 +144,19 @@ define([
         },
 
         /**
+         * @param {number} storeId
+         * @private
+         */
+        _syncAdminUrlStore: function (storeId) {
+            var currentUrl = window.location.href,
+                newUrl = urlBuilder.replaceStoreParam(currentUrl, storeId);
+
+            if (newUrl !== currentUrl) {
+                window.history.replaceState(window.history.state, '', newUrl);
+            }
+        },
+
+        /**
          * Find defaultStoreId for iframe URL construction
          * @param {string} scope
          * @param {number} scopeId
@@ -342,8 +355,7 @@ define([
             // Replace /store/OLD_ID/ with /store/NEW_ID/
             // Also reset URL to homepage — encode '/' with uenc so it survives
             // Cloudflare / Apache without being decoded before reaching PHP.
-            var newSrc = currentSrc
-                .replace(/\/store\/\d+\//, '/store/' + defaultStoreId + '/')
+            var newSrc = urlBuilder.replaceStoreParam(currentSrc, defaultStoreId)
                 .replace(/\/url\/[^\/]+\//, '/url/' + urlBuilder.encodePathParam('/') + '/');
 
             log.info('Updating iframe src');
@@ -373,6 +385,10 @@ define([
                     path: '/', maxAge: 86400, sameSite: 'Lax'
                 });
                 log.info('Synced bte_last_store_id: ' + defaultStoreId);
+
+                // A reload must not bring back the store this page was opened
+                // with: PHP prefers the URL store over the cookies above.
+                this._syncAdminUrlStore(defaultStoreId);
             } else {
                 // Mapping failed (misconfigured store data) — remove stale value
                 // so PHP falls through to its own default-store fallback.

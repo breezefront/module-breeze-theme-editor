@@ -50,6 +50,9 @@ class AdminToolbarTest extends TestCase
 
         $storeManager = $this->createMock(\Magento\Store\Model\StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($defaultStore);
+        $storeManager->method('getWebsite')->willReturn(
+            $this->createMock(\Magento\Store\Api\Data\WebsiteInterface::class)
+        );
 
         $this->authProvider = $this->createMock(ToolbarAuthProvider::class);
         $this->pageUrlProvider = $this->createMock(PageUrlProvider::class);

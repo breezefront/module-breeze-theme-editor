@@ -1,5 +1,5 @@
 /**
- * url-builder.js — encodePathParam / decodePathParam unit tests
+ * url-builder.js — encodePathParam / decodePathParam / replaceStoreParam unit tests
  *
  * Tests the uenc-style encoding introduced in commit 9ba5b13 to survive
  * Cloudflare's %2F → / decoding when '/' appears in Magento URL path segments.
@@ -106,6 +106,26 @@ define([
             // '!!!' is not valid base64 → atob throws → catch returns '/'
             this.assertEquals(urlBuilder.decodePathParam('!!!invalid!!!'), '/',
                 'Invalid encoded string must fall back to "/"');
+        },
+
+        'replaceStoreParam replaces the path form': function() {
+            this.assertEquals(
+                urlBuilder.replaceStoreParam('/admin/breeze_editor/editor/index/store/2/url/Lw~~/key/abc/', 5),
+                '/admin/breeze_editor/editor/index/store/5/url/Lw~~/key/abc/'
+            );
+        },
+
+        'replaceStoreParam replaces the query form': function() {
+            this.assertEquals(
+                urlBuilder.replaceStoreParam('https://example.test/admin/breeze_editor/editor/index/?store=2&x=1', 5),
+                'https://example.test/admin/breeze_editor/editor/index/?store=5&x=1'
+            );
+        },
+
+        'replaceStoreParam leaves ___store and URLs without a store param alone': function() {
+            var url = 'https://example.test/admin/breeze_editor/editor/index/key/abc/?___store=default';
+
+            this.assertEquals(urlBuilder.replaceStoreParam(url, 5), url);
         }
     });
 });

@@ -10,9 +10,9 @@ use Swissup\BreezeThemeEditor\Model\Session\BackendSession;
  * Provides current scope/store resolution for the admin toolbar.
  *
  * Responsibilities:
- * - Determine the active scope type ('default'|'websites'|'stores') from session
- * - Determine the active scope ID from session, with store/website fallbacks
  * - Resolve the current preview store ID from URL param or session cookie
+ * - Determine the active scope type and ID from session, kept consistent with
+ *   the preview store
  * - Expose the store code for the preview store
  */
 class ToolbarScopeProvider
@@ -50,61 +50,95 @@ class ToolbarScopeProvider
     /**
      * Get current scope type ('default'|'websites'|'stores').
      *
-     * Priority:
-     * 1. BackendSession last-used scope (cookie)
-     * 2. Fallback: 'default'
+     * The last-used scope (cookie) wins while it contains the preview store
+     * (see getStoreId()). When it does not — the URL names another store, or
+     * the cookie points at another store or website — the scope becomes that
+     * store view, so the toolbar never edits a scope other than the one shown
+     * in the preview.
      *
      * @return string
      */
     public function getScope(): string
     {
-        $valid = ['default', 'websites', 'stores'];
-
-        $lastScope = (string)$this->backendSession->getScopeType();
-        if (in_array($lastScope, $valid, true)) {
-            return $lastScope;
-        }
-
-        return 'default';
+        return $this->resolveScope()[0];
     }
 
     /**
-     * Get current scope ID.
-     *
-     * For scope='default'  → 0
-     * For scope='websites' → website_id from session (or current website)
-     * For scope='stores'   → store_view_id from session (or current store)
+     * Get current scope ID: 0 for 'default', website_id or store_id otherwise.
      *
      * @return int
      */
     public function getScopeId(): int
     {
-        $scope = $this->getScope();
+        return $this->resolveScope()[1];
+    }
 
+    /**
+     * @return array{0: string, 1: int}
+     */
+    private function resolveScope(): array
+    {
+        $scope = $this->getSessionScope();
         if ($scope === 'default') {
-            return 0;
+            return ['default', 0];
         }
 
-        // Priority 1: session (cookie)
+        $scopeId = $this->getSessionScopeId($scope);
+        $storeId = $this->getStoreId();
+
+        if ($this->scopeContainsStore($scope, $scopeId, $storeId)) {
+            return [$scope, $scopeId];
+        }
+
+        return ['stores', $storeId];
+    }
+
+    /**
+     * @return string
+     */
+    private function getSessionScope(): string
+    {
+        $lastScope = (string)$this->backendSession->getScopeType();
+
+        return in_array($lastScope, ['default', 'websites', 'stores'], true) ? $lastScope : 'default';
+    }
+
+    /**
+     * @param string $scope 'websites'|'stores'
+     * @return int
+     */
+    private function getSessionScopeId(string $scope): int
+    {
         $lastScopeId = (int)$this->backendSession->getScopeId();
         if ($lastScopeId > 0) {
             return $lastScopeId;
         }
 
-        // Fallback — current store
-        if ($scope === 'stores') {
-            try {
-                return (int)$this->storeManager->getStore()->getId();
-            } catch (\Exception $e) {
-                return 1;
-            }
-        }
-
-        // websites fallback — current website
         try {
-            return (int)$this->storeManager->getWebsite()->getId();
+            return $scope === 'stores'
+                ? (int)$this->storeManager->getStore()->getId()
+                : (int)$this->storeManager->getWebsite()->getId();
         } catch (\Exception $e) {
             return 1;
+        }
+    }
+
+    /**
+     * @param string $scope 'websites'|'stores'
+     * @param int $scopeId
+     * @param int $storeId
+     * @return bool
+     */
+    private function scopeContainsStore(string $scope, int $scopeId, int $storeId): bool
+    {
+        if ($scope === 'stores') {
+            return $scopeId === $storeId;
+        }
+
+        try {
+            return (int)$this->storeManager->getStore($storeId)->getWebsiteId() === $scopeId;
+        } catch (\Exception $e) {
+            return true;
         }
     }
 
