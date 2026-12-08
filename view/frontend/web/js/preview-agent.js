@@ -7,6 +7,11 @@
  *
  * Commands are accepted only from window.parent at the admin origin signed
  * into the preview token (data-admin-origin, rendered by preview-agent.phtml).
+ *
+ * The preview params arrive in the page URL. The agent keeps them in this
+ * tab's sessionStorage and takes the private ones out of the address, where
+ * analytics and session-replay scripts on the page would collect them; links
+ * and GET forms get them back from storage.
  */
 (function () {
     'use strict';
@@ -32,7 +37,10 @@
         'bte-publication-css',
         'bte-live-preview'
     ];
-    var CARRIED_PARAMS = ['___store', 'preview_theme', 'jstest', 'bte_preview_token', 'bte_php_preview'];
+    var TOKEN_PARAM = 'bte_preview_token';
+    var CARRIED_PARAMS = ['___store', 'preview_theme', 'jstest', TOKEN_PARAM, 'bte_php_preview'];
+    var PRIVATE_PARAMS = [TOKEN_PARAM, 'bte_php_preview'];
+    var STORAGE_KEY = 'bte-preview-params';
     var SKIP_PREFIXES = ['#', 'javascript:', 'mailto:', 'tel:', 'data:', 'blob:'];
     var BUILDER_PARAMS = ['bcb_preview', 'blb_preview'];
     var VAR_REF_RE = /var\(\s*(--[a-zA-Z0-9_-]+)/g;
@@ -48,6 +56,8 @@
     var stayTimer = null;
     var STAY_TIMEOUT = 3000;
     var pageId = newPageId();
+    var carried = {};
+    var replaceState = history.replaceState;
 
     function newPageId() {
         return Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -62,9 +72,106 @@
         window.parent.postMessage(message, ADMIN_ORIGIN);
     }
 
+    function readStorage() {
+        try {
+            return JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) || '{}') || {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function writeStorage() {
+        try {
+            window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(carried));
+        } catch (e) {
+            // Storage blocked in this frame: the values stay in memory for this page.
+        }
+    }
+
+    /**
+     * The URL of a page the agent runs on always has the token, so its params
+     * win: values left in storage by an earlier page may be ones the editor has
+     * since dropped (pending PHP values after a save).
+     */
+    function loadCarried() {
+        var params = new URLSearchParams(location.search);
+        var source = params.has(TOKEN_PARAM) ? null : readStorage();
+
+        CARRIED_PARAMS.forEach(function (name) {
+            if (source === null && params.has(name)) {
+                carried[name] = params.get(name);
+            } else if (source !== null && typeof source[name] === 'string') {
+                carried[name] = source[name];
+            }
+        });
+        writeStorage();
+    }
+
+    function isBuilderPreview() {
+        return BUILDER_PARAMS.some(function (name) {
+            return new URLSearchParams(location.search).get(name) === '1';
+        });
+    }
+
+    /**
+     * Content Builder and Layout Builder read the address of their own preview
+     * pages to leave them, so their pages keep it as it is.
+     */
+    function stripPrivateParams() {
+        var url;
+        var changed = false;
+
+        if (isBuilderPreview()) {
+            return;
+        }
+        try {
+            url = new URL(location.href);
+        } catch (e) {
+            return;
+        }
+        PRIVATE_PARAMS.forEach(function (name) {
+            if (url.searchParams.has(name)) {
+                url.searchParams.delete(name);
+                changed = true;
+            }
+        });
+        if (changed) {
+            try {
+                replaceState.call(history, history.state, '', url.toString());
+            } catch (e) {
+                // A sandboxed or detached document refuses replaceState; nothing to hide then.
+            }
+        }
+    }
+
+    function withCarriedParams(href) {
+        var target;
+
+        try {
+            target = new URL(href, location.href);
+        } catch (e) {
+            return null;
+        }
+        if (target.origin !== location.origin) {
+            return null;
+        }
+
+        CARRIED_PARAMS.forEach(function (name) {
+            if (typeof carried[name] === 'string' && !target.searchParams.has(name)) {
+                target.searchParams.set(name, carried[name]);
+            }
+        });
+
+        return target.toString();
+    }
+
+    /**
+     * The editor reads the page URL with the preview params in it: it reopens
+     * and reloads the page from that URL.
+     */
     function snapshot() {
         return {
-            url: location.href,
+            url: withCarriedParams(location.href) || location.href,
             bodyClass: document.body ? document.body.className : '',
             readyState: document.readyState,
             hasPublishedStyle: !!document.getElementById(STYLE_ORDER[0]),
@@ -308,6 +415,15 @@
         navigate: function (p) {
             location.href = p.url;
             return {};
+        },
+        'token.update': function (p) {
+            if (typeof p.token !== 'string' || !p.token) {
+                return { updated: false };
+            }
+            carried[TOKEN_PARAM] = p.token;
+            writeStorage();
+
+            return { updated: true };
         }
     };
 
@@ -340,34 +456,6 @@
         }
     });
 
-    function isBuilderPreview() {
-        return BUILDER_PARAMS.some(function (name) {
-            return new URLSearchParams(location.search).get(name) === '1';
-        });
-    }
-
-    function withCarriedParams(href) {
-        var current = new URLSearchParams(location.search);
-        var target;
-
-        try {
-            target = new URL(href, location.href);
-        } catch (e) {
-            return null;
-        }
-        if (target.origin !== location.origin) {
-            return null;
-        }
-
-        CARRIED_PARAMS.forEach(function (name) {
-            if (current.has(name) && !target.searchParams.has(name)) {
-                target.searchParams.set(name, current.get(name));
-            }
-        });
-
-        return target.toString();
-    }
-
     document.addEventListener('click', function (event) {
         var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
         var href;
@@ -392,7 +480,6 @@
 
     document.addEventListener('submit', function (event) {
         var form = event.target;
-        var current = new URLSearchParams(location.search);
 
         if (!form || (form.method || 'get').toLowerCase() !== 'get' || isBuilderPreview()) {
             return;
@@ -404,13 +491,13 @@
         CARRIED_PARAMS.forEach(function (name) {
             var input;
 
-            if (!current.has(name) || form.querySelector('input[name="' + name + '"]')) {
+            if (typeof carried[name] !== 'string' || form.querySelector('input[name="' + name + '"]')) {
                 return;
             }
             input = document.createElement('input');
             input.type = 'hidden';
             input.name = name;
-            input.value = current.get(name);
+            input.value = carried[name];
             form.appendChild(input);
         });
     }, true);
@@ -434,6 +521,9 @@
         history[method] = function () {
             var result = original.apply(this, arguments);
 
+            // Breeze turbo and similar push the URL of the link they fetched,
+            // which has the params the agent added to it.
+            stripPrivateParams();
             reportLocation();
             return result;
         };
@@ -480,6 +570,9 @@
     });
 
     window.bteAgent = { version: 1 };
+
+    loadCarried();
+    stripPrivateParams();
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', announce);
