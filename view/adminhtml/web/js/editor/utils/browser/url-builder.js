@@ -165,6 +165,22 @@ define([
         },
 
         /**
+         * Point the `store` param of an admin editor URL at another store.
+         *
+         * Handles the path form (/store/2/) and the query form (?store=2);
+         * a URL without either is returned unchanged.
+         *
+         * @param  {string} url
+         * @param  {number} storeId
+         * @returns {string}
+         */
+        replaceStoreParam: function(url, storeId) {
+            return String(url)
+                .replace(/\/store\/\d+\//, '/store/' + storeId + '/')
+                .replace(/([?&])store=\d+/, '$1store=' + storeId);
+        },
+
+        /**
          * Decode a uenc-encoded path param back to a frontend path.
          *
          * Mirrors PHP: base64_decode(strtr($encoded, '-_~', '+/='))
