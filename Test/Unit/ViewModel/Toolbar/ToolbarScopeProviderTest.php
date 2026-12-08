@@ -139,10 +139,6 @@ class ToolbarScopeProviderTest extends TestCase
         $this->assertSame(1, $this->provider->getScopeId());
     }
 
-    // =========================================================================
-    // Scope follows the preview store (#54)
-    // =========================================================================
-
     /**
      * @test
      * @dataProvider scopeAgainstPreviewStoreProvider

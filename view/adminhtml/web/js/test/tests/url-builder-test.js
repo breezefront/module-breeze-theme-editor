@@ -108,10 +108,6 @@ define([
                 'Invalid encoded string must fall back to "/"');
         },
 
-        // =====================================================================
-        // replaceStoreParam
-        // =====================================================================
-
         'replaceStoreParam replaces the path form': function() {
             this.assertEquals(
                 urlBuilder.replaceStoreParam('/admin/breeze_editor/editor/index/store/2/url/Lw~~/key/abc/', 5),
