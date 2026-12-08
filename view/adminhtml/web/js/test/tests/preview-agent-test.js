@@ -633,6 +633,20 @@ describe('Preview Agent: keeping preview params out of the URL', function () {
         expect(stored(env).bte_preview_token).toBe('fresh');
     });
 
+    it('token.update also replaces the token in a link and a form used before', function () {
+        var env = loadAgent({});
+        var link = click(env, '<a href="/men.html">Men</a>');
+        var form = submit(env, '<form action="/catalogsearch/result/" method="get"></form>');
+
+        command(env, { bte: 1, type: 'token.update', payload: { token: 'fresh' } });
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+        expect(new URL(link.getAttribute('href')).searchParams.get('bte_preview_token')).toBe('fresh');
+        expect(hiddenValues(form).bte_preview_token).toBe('fresh');
+        expect(form.querySelectorAll('input[name="bte_preview_token"]').length).toBe(1);
+    });
+
     it('token.update ignores an empty token', function () {
         var env = loadAgent({});
 

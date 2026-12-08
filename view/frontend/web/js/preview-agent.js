@@ -144,6 +144,14 @@
         }
     }
 
+    /**
+     * Only the agent puts these into links, so the value a link already has
+     * is one the agent set before: after a token.update it is stale.
+     */
+    function isPrivate(name) {
+        return PRIVATE_PARAMS.indexOf(name) !== -1;
+    }
+
     function withCarriedParams(href) {
         var target;
 
@@ -157,7 +165,7 @@
         }
 
         CARRIED_PARAMS.forEach(function (name) {
-            if (typeof carried[name] === 'string' && !target.searchParams.has(name)) {
+            if (typeof carried[name] === 'string' && (isPrivate(name) || !target.searchParams.has(name))) {
                 target.searchParams.set(name, carried[name]);
             }
         });
@@ -491,7 +499,14 @@
         CARRIED_PARAMS.forEach(function (name) {
             var input;
 
-            if (typeof carried[name] !== 'string' || form.querySelector('input[name="' + name + '"]')) {
+            if (typeof carried[name] !== 'string') {
+                return;
+            }
+            input = form.querySelector('input[name="' + name + '"]');
+            if (input) {
+                if (isPrivate(name)) {
+                    input.value = carried[name];
+                }
                 return;
             }
             input = document.createElement('input');
