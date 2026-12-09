@@ -168,6 +168,41 @@ define([
             }
         },
 
+        'a throwing listener does not leave later refreshes stuck': function () {
+            var env = setUp(makeToken(8 * 3600), { body: { token: makeToken(8 * 3600, 'new') } });
+
+            $(document).one('bte:previewTokenRefreshed.test', function () {
+                throw new Error('listener failed');
+            });
+            try {
+                try {
+                    PreviewToken.refresh();
+                } catch (e) {
+                    // the listener's error
+                }
+                PreviewToken.refresh();
+                this.assertEquals(env.requests.length, 2, 'second refresh sent its own request');
+            } finally {
+                env.tearDown();
+            }
+        },
+
+        'a new token that already looks due does not trigger an immediate retry': function (done) {
+            var env = setUp(makeToken(60), { body: { token: makeToken(60, 'skewed') } });
+
+            PreviewToken.start();
+            setTimeout(function () {
+                try {
+                    this.assertEquals(env.requests.length, 1, 'one request, no loop');
+                    done();
+                } catch (e) {
+                    done(e);
+                } finally {
+                    env.tearDown();
+                }
+            }.bind(this), 50);
+        },
+
         'concurrent refreshes share one request': function () {
             var env = setUp(makeToken(8 * 3600), null);
 

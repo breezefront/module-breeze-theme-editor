@@ -95,34 +95,51 @@ define([
             return Promise.resolve(get());
         }
 
-        inflight = new Promise(function (resolve) {
-            $.ajax({
-                url: url,
-                type: 'GET',
-                dataType: 'json',
-                data: { isAjax: true },
-                cache: false
-            }).done(function (response) {
-                if (response && typeof response.token === 'string' && response.token) {
-                    token = response.token;
-                    PreviewBridge.send('token.update', { token: token });
-                    $(document).trigger('bte:previewTokenRefreshed', [token]);
-                    log.info('Preview token refreshed');
-                    schedule(0);
-                } else {
-                    log.warn('Preview token refresh returned no token');
-                    schedule(RETRY_DELAY);
-                }
-            }).fail(function (xhr) {
-                log.warn('Preview token refresh failed: HTTP ' + (xhr && xhr.status));
-                schedule(RETRY_DELAY);
-            }).always(function () {
-                inflight = null;
-                resolve(get());
-            });
+        var finish;
+        var request = new Promise(function (resolve) {
+            finish = resolve;
         });
 
-        return inflight;
+        // Settled before anything else runs, so a throwing listener cannot
+        // leave the request marked as in flight for good.
+        function settle(delay) {
+            if (inflight === request) {
+                inflight = null;
+            }
+            schedule(delay);
+            finish(get());
+        }
+
+        inflight = request;
+        $.ajax({
+            url: url,
+            type: 'GET',
+            dataType: 'json',
+            data: { isAjax: true },
+            cache: false
+        }).done(function (response) {
+            var expiry;
+
+            if (!response || typeof response.token !== 'string' || !response.token) {
+                log.warn('Preview token refresh returned no token');
+                settle(RETRY_DELAY);
+                return;
+            }
+
+            token = response.token;
+            expiry = expiresAt(token);
+            // A new token that already looks due means the clocks disagree;
+            // do not ask again at once.
+            settle(expiry !== null && expiry - REFRESH_MARGIN <= Date.now() ? RETRY_DELAY : 0);
+            log.info('Preview token refreshed');
+            PreviewBridge.send('token.update', { token: token });
+            $(document).trigger('bte:previewTokenRefreshed', [token]);
+        }).fail(function (xhr) {
+            log.warn('Preview token refresh failed: HTTP ' + (xhr && xhr.status));
+            settle(RETRY_DELAY);
+        });
+
+        return request;
     }
 
     function onVisibilityChange() {
