@@ -86,6 +86,21 @@ editor has the params put back, so the editor can reload and reopen the page.
 The editor reloads by assigning that URL, never with `location.reload()`,
 which would request the page without the token.
 
+Back, forward and reload request the address of the history entry, so the
+agent puts the params back into it on `beforeunload` / `pagehide` (and takes
+them out again if the page stays or comes back from the back-forward cache).
+A reload starts from the address before `beforeunload` runs, so where the
+Navigation API exists (Chromium) the agent cancels a reload the page itself
+asks for and replaces the page with the full URL instead. A reload from the
+browser's own menu ("Reload frame") cannot be stopped; that page has no agent
+and the editor shows its "not connected" notice. The token is still written
+into the `href` of a clicked link and into hidden inputs of a submitted GET
+form, where a DOM-recording script could see it.
+
+When the page URL and storage both have a token, the agent keeps the one that
+expires later: a page opened from history brings back the token it was first
+loaded with.
+
 The toolbar config carries the token issued with the admin page. Fifteen
 minutes before it expires, and whenever the bridge reports
 `bte:previewDisconnected`, the editor asks `breeze_editor/editor/previewToken`

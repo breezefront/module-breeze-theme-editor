@@ -89,13 +89,30 @@
     }
 
     /**
+     * @param {String} token
+     * @returns {Number} Expiry signed into the token payload, 0 when unreadable.
+     */
+    function tokenExpiry(token) {
+        var payload = String(token || '').split('.')[0];
+
+        try {
+            return Number(JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).e) || 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    /**
      * The URL of a page the agent runs on always has the token, so its params
      * win: values left in storage by an earlier page may be ones the editor has
-     * since dropped (pending PHP values after a save).
+     * since dropped (pending PHP values after a save). The token is the
+     * exception: a page opened from history has the one it was first loaded
+     * with, and the editor may have handed out a newer one since.
      */
     function loadCarried() {
         var params = new URLSearchParams(location.search);
-        var source = params.has(TOKEN_PARAM) ? null : readStorage();
+        var stored = readStorage();
+        var source = params.has(TOKEN_PARAM) ? null : stored;
 
         CARRIED_PARAMS.forEach(function (name) {
             if (source === null && params.has(name)) {
@@ -104,6 +121,10 @@
                 carried[name] = source[name];
             }
         });
+        if (source === null && typeof stored[TOKEN_PARAM] === 'string' &&
+            tokenExpiry(stored[TOKEN_PARAM]) > tokenExpiry(carried[TOKEN_PARAM])) {
+            carried[TOKEN_PARAM] = stored[TOKEN_PARAM];
+        }
         writeStorage();
     }
 
@@ -150,6 +171,27 @@
      */
     function isPrivate(name) {
         return PRIVATE_PARAMS.indexOf(name) !== -1;
+    }
+
+    /**
+     * Back, forward and reload request the URL of the history entry. Put the
+     * params back into it while the page leaves, or the page would come back
+     * without the token: no agent, and a cross-origin frame refused.
+     */
+    function restorePrivateParams() {
+        var url;
+
+        if (isBuilderPreview()) {
+            return;
+        }
+        url = withCarriedParams(location.href);
+        if (url && url !== location.href) {
+            try {
+                replaceState.call(history, history.state, '', url);
+            } catch (e) {
+                // Nothing to restore into.
+            }
+        }
     }
 
     function withCarriedParams(href) {
@@ -548,6 +590,7 @@
 
     function announceLeaving(event) {
         clearTimeout(stayTimer);
+        restorePrivateParams();
         if (!leaving) {
             leaving = true;
             post('leaving', { pageId: pageId });
@@ -560,6 +603,7 @@
         if (event && event.type === 'beforeunload') {
             stayTimer = setTimeout(function () {
                 leaving = false;
+                stripPrivateParams();
                 post('ready', snapshot());
             }, STAY_TIMEOUT);
         }
@@ -568,6 +612,27 @@
     function announce() {
         lastUrl = location.href;
         post('ready', snapshot());
+    }
+
+    // A reload requests the address as it was when the reload started, before
+    // beforeunload could put the params back. Where the Navigation API exists,
+    // a reload the page asks for is turned into a replace with the params; a
+    // reload from the browser's own menu cannot be stopped and ends in the
+    // editor's "not connected" notice.
+    if (window.navigation && typeof window.navigation.addEventListener === 'function') {
+        window.navigation.addEventListener('navigate', function (event) {
+            var url;
+
+            if (event.navigationType !== 'reload' || !event.cancelable || isBuilderPreview()) {
+                return;
+            }
+            url = withCarriedParams(location.href);
+            if (!url || url === location.href) {
+                return;
+            }
+            event.preventDefault();
+            location.replace(url);
+        });
     }
 
     // pagehide alone often fires too late for the message to reach the parent.
@@ -579,6 +644,7 @@
         }
         clearTimeout(stayTimer);
         leaving = false;
+        stripPrivateParams();
         // The bridge does not trust a ready from a page that announced leaving.
         pageId = newPageId();
         announce();

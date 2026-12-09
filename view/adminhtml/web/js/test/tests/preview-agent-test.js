@@ -19,6 +19,13 @@ var ADMIN = 'https://admin.test';
 var STORE = 'https://store.test';
 var PAGE_URL = STORE + '/women.html?___store=it&bte_preview_token=tok&bte_php_preview=abc';
 
+function signed(expiresInSeconds) {
+    var payload = Buffer.from(JSON.stringify({ u: 1, o: ADMIN, e: Math.floor(Date.now() / 1000) + expiresInSeconds }))
+        .toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    return payload + '.sig';
+}
+
 function fakeStorage(initial) {
     var data = Object.assign({}, initial || {});
 
@@ -46,6 +53,7 @@ function loadAgent(options) {
     var win = new EventTarget();
     var loc = new URL(options.url || PAGE_URL);
     var storage = options.storage === undefined ? fakeStorage() : options.storage;
+    var replaced = [];
     var hist = {
         state: null,
         pushState: function (state, title, url) {
@@ -73,6 +81,12 @@ function loadAgent(options) {
     win.top = options.notFramed ? win : parent;
     win.parent = options.notFramed ? win : parent;
     win.innerWidth = 1200;
+    if (options.navigation) {
+        win.navigation = options.navigation;
+        loc.replace = function (url) {
+            replaced.push(url);
+        };
+    }
     Object.defineProperty(win, 'sessionStorage', {
         get: function () {
             if (storage === null) {
@@ -91,7 +105,7 @@ function loadAgent(options) {
     // A document from createHTMLDocument() stays in the "loading" state.
     doc.dispatchEvent(new Event('DOMContentLoaded'));
 
-    return { win: win, doc: doc, loc: loc, hist: hist, posted: posted, parent: parent, storage: storage };
+    return { win: win, doc: doc, loc: loc, hist: hist, posted: posted, parent: parent, storage: storage, replaced: replaced };
 }
 
 function messageEvent(type, props) {
@@ -645,6 +659,90 @@ describe('Preview Agent: keeping preview params out of the URL', function () {
         expect(new URL(link.getAttribute('href')).searchParams.get('bte_preview_token')).toBe('fresh');
         expect(hiddenValues(form).bte_preview_token).toBe('fresh');
         expect(form.querySelectorAll('input[name="bte_preview_token"]').length).toBe(1);
+    });
+
+    it('puts the params back into the address while the page leaves, so back and reload keep them', function () {
+        var env;
+
+        jest.useFakeTimers();
+        env = loadAgent({});
+        env.win.dispatchEvent(new Event('beforeunload'));
+        expect(new URL(env.loc.href).searchParams.get('bte_preview_token')).toBe('tok');
+        expect(new URL(env.loc.href).searchParams.get('bte_php_preview')).toBe('abc');
+
+        jest.advanceTimersByTime(3000);
+        expect(env.loc.href).toBe(STORE + '/women.html?___store=it');
+
+        env.win.dispatchEvent(new Event('pagehide'));
+        expect(new URL(env.loc.href).searchParams.get('bte_preview_token')).toBe('tok');
+
+        env.win.dispatchEvent(messageEvent('pageshow', { persisted: true }));
+        expect(env.loc.href).toBe(STORE + '/women.html?___store=it');
+    });
+
+    it('turns a reload the page asks for into a replace with the params', function () {
+        var navigation = new EventTarget();
+        var env = loadAgent({ navigation: navigation });
+        var reload = messageEvent('navigate', { navigationType: 'reload', cancelable: true });
+        var push = messageEvent('navigate', { navigationType: 'push', cancelable: true });
+        var browserReload = messageEvent('navigate', { navigationType: 'reload', cancelable: false });
+
+        reload.preventDefault = jest.fn();
+        push.preventDefault = jest.fn();
+        browserReload.preventDefault = jest.fn();
+        navigation.dispatchEvent(reload);
+        navigation.dispatchEvent(push);
+        navigation.dispatchEvent(browserReload);
+
+        expect(reload.preventDefault).toHaveBeenCalled();
+        expect(push.preventDefault).not.toHaveBeenCalled();
+        expect(browserReload.preventDefault).not.toHaveBeenCalled();
+        expect(env.replaced).toEqual([PAGE_URL]);
+    });
+
+    it('leaves reloads of a builder preview alone', function () {
+        var navigation = new EventTarget();
+        var env = loadAgent({ url: PAGE_URL + '&bcb_preview=1', navigation: navigation });
+        var reload = messageEvent('navigate', { navigationType: 'reload', cancelable: true });
+
+        reload.preventDefault = jest.fn();
+        navigation.dispatchEvent(reload);
+
+        expect(reload.preventDefault).not.toHaveBeenCalled();
+        expect(env.replaced).toEqual([]);
+    });
+
+    it('puts the refreshed token into the address of a leaving page', function () {
+        var env = loadAgent({});
+
+        command(env, { bte: 1, type: 'token.update', payload: { token: 'fresh' } });
+        env.win.dispatchEvent(new Event('pagehide'));
+
+        expect(new URL(env.loc.href).searchParams.get('bte_preview_token')).toBe('fresh');
+    });
+
+    it('keeps a newer stored token over the older one a history entry brings back', function () {
+        var older = signed(3600);
+        var newer = signed(7200);
+        var env = loadAgent({
+            url: STORE + '/women.html?___store=it&bte_preview_token=' + older + '&bte_php_preview=abc',
+            storage: fakeStorage({
+                'bte-preview-params': JSON.stringify({ bte_preview_token: newer, bte_php_preview: 'stale' })
+            })
+        });
+
+        expect(stored(env)).toEqual({ ___store: 'it', bte_preview_token: newer, bte_php_preview: 'abc' });
+    });
+
+    it('keeps the page token when it is the newer one', function () {
+        var older = signed(3600);
+        var newer = signed(7200);
+        var env = loadAgent({
+            url: STORE + '/women.html?bte_preview_token=' + newer,
+            storage: fakeStorage({ 'bte-preview-params': JSON.stringify({ bte_preview_token: older }) })
+        });
+
+        expect(stored(env).bte_preview_token).toBe(newer);
     });
 
     it('token.update ignores an empty token', function () {
