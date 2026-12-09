@@ -363,6 +363,7 @@ class AdminToolbar implements ArgumentInterface
             'graphqlEndpoint' => $this->getGraphqlEndpoint(),
             'previewToken'    => $this->authProvider->getPreviewToken(),
             'previewOrigins'  => $this->urlProvider->getPreviewOrigins(),
+            'previewTokenUrl' => $this->urlProvider->getPreviewTokenUrl(),
             'iframeSelector'  => '#bte-iframe',
 
             // ===== Permissions (ACL) =====

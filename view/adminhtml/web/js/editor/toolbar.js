@@ -24,6 +24,7 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/panel/settings-editor',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/iframe-helper',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/preview-token',
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/url-builder',
     'Swissup_BreezeThemeEditor/js/lib/toastify',
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper',
@@ -33,7 +34,7 @@ define([
 ], function ($, mageTemplate, toolbarTemplate, adminLink, deviceSwitcher, navigation,
              publicationSelector, scopeSelector, pageSelector,
              toolbarToggle, exitButton, configManager, scopeManager, graphQLClient,
-             cssManager, settingsEditor, iframeHelper, PreviewBridge, urlBuilder, Toastify,
+             cssManager, settingsEditor, iframeHelper, PreviewBridge, PreviewToken, urlBuilder, Toastify,
              StorageHelper, Logger, Constants, Bsync) {
     'use strict';
 
@@ -59,6 +60,7 @@ define([
             activatePanel:   config.activatePanel   || null,
             previewToken:    config.previewToken    || '',
             previewOrigins:  config.previewOrigins  || [],
+            previewTokenUrl: config.previewTokenUrl || '',
             token:           config.token           || ''
         });
 
@@ -85,6 +87,7 @@ define([
         // Links inside the preview keep the store and preview token through the
         // storefront preview agent; the editor only needs to listen to it.
         PreviewBridge.start();
+        PreviewToken.start();
 
         // Render toolbar HTML from template
         var template = mageTemplate(toolbarTemplate);

@@ -227,6 +227,22 @@ class ToolbarUrlProviderTest extends TestCase
     }
 
     // =========================================================================
+    // getPreviewTokenUrl()
+    // =========================================================================
+
+    public function testPreviewTokenUrlPointsToTheAdminEndpoint(): void
+    {
+        $this->urlBuilder->method('getUrl')
+            ->with('breeze_editor/editor/previewToken')
+            ->willReturn('https://example.com/admin/breeze_editor/editor/previewToken/key/abc/');
+
+        $this->assertSame(
+            'https://example.com/admin/breeze_editor/editor/previewToken/key/abc/',
+            $this->provider->getPreviewTokenUrl()
+        );
+    }
+
+    // =========================================================================
     // getIframeUrl()
     // =========================================================================
 
