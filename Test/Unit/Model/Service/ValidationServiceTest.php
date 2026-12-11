@@ -113,6 +113,36 @@ class ValidationServiceTest extends TestCase
         $this->assertNull($this->service->validateValue(1, 'colors', 'bg', '#abcdef'));
     }
 
+    public function testHexColorWithAlphaReturnsNull(): void
+    {
+        $this->configProvider
+            ->method('getField')
+            ->willReturn(['type' => 'color']);
+
+        $this->assertNull($this->service->validateValue(1, 'footer', 'text', '#1e1d54a1'));
+        $this->assertNull($this->service->validateValue(1, 'layout', 'page-bg', '#ffffff00'));
+    }
+
+    public function testColorPaletteRefReturnsNull(): void
+    {
+        $this->configProvider
+            ->method('getField')
+            ->willReturn(['type' => 'color']);
+
+        $this->assertNull($this->service->validateValue(1, 'colors', 'border', '--subtle-color'));
+        $this->assertNull($this->service->validateValue(1, 'colors', 'bg', '--color-brand-primary'));
+    }
+
+    public function testSevenCharHexColorReturnsError(): void
+    {
+        $this->configProvider
+            ->method('getField')
+            ->willReturn(['type' => 'color']);
+
+        $this->assertNotNull($this->service->validateValue(1, 'colors', 'bg', '#1e1d54a'));
+        $this->assertNotNull($this->service->validateValue(1, 'colors', 'bg', '--bad;color'));
+    }
+
     public function testInvalidColorNameReturnsError(): void
     {
         $this->configProvider

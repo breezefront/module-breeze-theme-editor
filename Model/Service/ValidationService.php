@@ -109,16 +109,23 @@ class ValidationService
     }
 
     /**
-     * Validate color value
+     * Validate color value.
+     *
+     * Accepts:
+     * - HEX "#rrggbb" or HEX with alpha "#rrggbbaa" (theme defaults use both)
+     * - oklch() colors
+     * - Palette references, e.g. "--color-brand-primary" (picked from the palette swatches)
      */
     private function validateColor(string $value): ?string
     {
-        // HEX or oklch() color validation
-        if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $value) && !ColorConverter::isOklch($value)) {
-            return 'Invalid color format. Expected HEX color (e.g.  #FF0000) or oklch() color';
+        if (preg_match('/^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/', $value)
+            || ColorConverter::isOklch($value)
+            || CssSafety::isValidCssVariableName($value)
+        ) {
+            return null;
         }
 
-        return null;
+        return 'Invalid color format. Expected HEX color (e.g. #FF0000 or #FF000080), oklch() color or palette reference';
     }
 
     /**
