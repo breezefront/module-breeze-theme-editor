@@ -190,6 +190,19 @@ define([
             cleanup($field);
         },
 
+        'updateFieldUIAfterReset converts a saved RGB value to HEX': function () {
+            var $field = buildField();
+
+            Handler.updateFieldUIAfterReset(
+                'footer', 'bg', '247, 172, 172, 0.388', $field.find('.bte-cbg-trigger')
+            );
+
+            this.assertEquals($field.find('.bte-cbg-input').val(), '#f7acac63');
+            this.assertStringContains($field.find('.bte-color-preview').attr('style'), '#f7acac63');
+
+            cleanup($field);
+        },
+
         'updateFieldUIAfterReset resolves palette properties without --color- prefix': function () {
             var $field = buildField();
             $field.attr('data-field', 'bg');

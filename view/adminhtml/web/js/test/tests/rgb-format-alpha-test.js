@@ -13,35 +13,72 @@ define([
 ], function ($, TestFramework, CssPreviewManager, PaletteManager, PanelState, PreviewBridge, PublicationState, Constants) {
     'use strict';
 
-    function savedAfterReload(type, value) {
-        var originalSend = PreviewBridge.send;
-        var $field = $('<input type="text">').attr({
+    var PALETTES = [{ id: 'default', groups: [{ id: 'brand', colors: [
+        { id: 'primary', property: '--color-brand', value: '#1979C3', default: '#1979C3' }
+    ] }] }];
+
+    /**
+     * Put a value into the draft, restore it as a page reload does, and pass the result to `inspect`.
+     * The browser runner shares the modules between suites, so their state is put back.
+     */
+    function reload(field, inspect) {
+        var original = {
+                send: PreviewBridge.send,
+                status: PublicationState.get(),
+                draft: CssPreviewManager.getChanges(),
+                paletteManager: CssPreviewManager._paletteManager,
+                palettes: PaletteManager.palettes,
+                dirtyColors: PaletteManager.dirtyColors,
+                panelState: $.extend({}, PanelState)
+            },
+            $field = $(
+                '<div class="bte-field-control">' +
+                    '<div class="bte-color-preview"></div>' +
+                    '<input type="text" class="' +
+                        (field.type === 'color' ? 'bte-color-input' : 'bte-cbg-input') + '">' +
+                '</div>'
+            ).appendTo('body');
+
+        $field.find('input').attr({
             'data-property': '--rgb-test',
-            'data-type': type,
+            'data-type': field.type,
             'data-section': 'colors',
             'data-field': 'bg'
-        }).appendTo('body');
+        });
 
         PreviewBridge.send = function () {};
-        PublicationState.set(Constants.PUBLICATION_STATUS.DRAFT);
-        PanelState.init({ sections: [{ code: 'colors', label: 'Colors', fields: [{
-            code: 'bg', label: 'Bg', type: type, property: '--rgb-test', value: '17, 24, 39', default: '17, 24, 39'
-        }] }] });
 
         try {
+            PublicationState.set(Constants.PUBLICATION_STATUS.DRAFT);
+            CssPreviewManager.load({});
+            CssPreviewManager._paletteManager = PaletteManager;
+            PaletteManager.init({ palettes: PALETTES });
+            PanelState.init({ sections: [{ code: 'colors', label: 'Colors', fields: [{
+                code: 'bg', label: 'Bg', type: field.type, property: '--rgb-test',
+                value: field.saved || '17, 24, 39', default: '17, 24, 39'
+            }] }] });
             CssPreviewManager.recreateLivePreviewStyle();
-            CssPreviewManager.setVariable('--rgb-test', value, type, { format: 'rgb' });
+            CssPreviewManager.setVariable('--rgb-test', field.draft, field.type, { format: field.format || 'rgb' });
             CssPreviewManager.syncFieldsFromChanges($('body'));
 
-            return PanelState.getChangesForSave().map(function (change) {
-                return change.value;
-            })[0];
+            return inspect($field);
         } finally {
-            CssPreviewManager.destroy();
-            PanelState.clear();
-            PreviewBridge.send = originalSend;
+            CssPreviewManager.resetVariable('--rgb-test');
+            CssPreviewManager.load(original.draft);
+            CssPreviewManager._paletteManager = original.paletteManager;
+            PaletteManager.palettes = original.palettes;
+            PaletteManager.dirtyColors = original.dirtyColors;
+            $.extend(PanelState, original.panelState);
+            PublicationState.set(original.status);
+            PreviewBridge.send = original.send;
             $field.remove();
         }
+    }
+
+    function savedAfterReload(type, draft) {
+        return reload({ type: type, draft: draft }, function () {
+            return PanelState.getChangesForSave()[0].value;
+        });
     }
 
     return TestFramework.suite('Color fields in RGB format', {
@@ -63,12 +100,48 @@ define([
         },
 
         'palette reference restored after a reload loses the -rgb suffix': function () {
-            PaletteManager.init({ palettes: [{ id: 'default', groups: [{ id: 'brand', colors: [
-                { id: 'primary', property: '--color-brand', value: '#1979c3', default: '#1979c3' }
-            ] }] }] });
-
             this.assertEquals(savedAfterReload('color', '--color-brand'), '--color-brand');
             this.assertEquals(savedAfterReload('color_background', '--color-brand'), '--color-brand');
+        },
+
+        'a saved color is not dirty after a reload, whatever its notation': function () {
+            var self = this;
+
+            [
+                { type: 'color', saved: '255, 0, 0', draft: '#FF0000' },
+                { type: 'color', saved: '247, 172, 172, 0.388', draft: '#F7ACAC63' },
+                { type: 'color', saved: '#FF0000', draft: '#FF0000', format: 'hex' },
+                { type: 'color_background', saved: '255, 0, 0', draft: '#FF0000' }
+            ].forEach(function (field) {
+                self.assertEquals(reload(field, function () {
+                    return PanelState.getChangesCount();
+                }), 0, field.type + ' ' + field.saved);
+            });
+        },
+
+        'a swatch picked for a field does not mark the palette color as changed': function () {
+            this.assertFalse(reload({ type: 'color', draft: '--color-brand' }, function () {
+                return PaletteManager.hasDirtyChanges();
+            }));
+        },
+
+        'color_background is formatted like color, gradients stay as they are': function () {
+            var format = function (value) {
+                return CssPreviewManager._formatValue(value, 'color_background', { format: 'rgb' });
+            };
+
+            this.assertEquals(format('#F7ACAC63'), '247, 172, 172, 0.388');
+            this.assertEquals(format('--color-brand'), 'var(--color-brand-rgb)');
+            this.assertEquals(format('linear-gradient(90deg, #fff 0%, #000 100%)'), 'linear-gradient(90deg, #fff 0%, #000 100%)');
+        },
+
+        'color_background shows the palette color after a reload': function () {
+            var self = this;
+
+            reload({ type: 'color_background', draft: '--color-brand' }, function ($field) {
+                self.assertEquals($field.find('input').val(), '#1979C3');
+                self.assertStringContains($field.find('.bte-color-preview').attr('style'), '#1979C3');
+            });
         }
     });
 });

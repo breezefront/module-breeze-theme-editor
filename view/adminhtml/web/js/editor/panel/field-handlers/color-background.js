@@ -4,11 +4,12 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/panel/field-handlers/base',
     'Swissup_BreezeThemeEditor/js/editor/panel/palette-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/gradient-utils',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/color-utils',
     'text!Swissup_BreezeThemeEditor/template/editor/panel/partials/palette-grid.html',
     'Swissup_BreezeThemeEditor/js/editor/utils/core/logger',
     'Swissup_BreezeThemeEditor/js/editor/constants',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge'
-], function ($, _, BaseHandler, PaletteManager, GradientUtils, paletteGridTemplate, Logger, Constants, PreviewBridge) {
+], function ($, _, BaseHandler, PaletteManager, GradientUtils, ColorUtils, paletteGridTemplate, Logger, Constants, PreviewBridge) {
     'use strict';
 
     var log = Logger.for('panel/field-handlers/color-background');
@@ -588,6 +589,12 @@ define([
             var $input = $wrapper.find('.bte-cbg-input');
             var $trigger = $wrapper.find('.bte-cbg-trigger');
             var $preview = $wrapper.find('.bte-color-preview');
+
+            if (ColorUtils.isRgbColor(value)) {
+                value = ColorUtils.rgbToHex(value);
+            } else if (ColorUtils.isOklchColor(value)) {
+                value = ColorUtils.oklchToHex(value);
+            }
 
             $input.val(value);
 
