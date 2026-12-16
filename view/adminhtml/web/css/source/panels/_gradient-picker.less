@@ -273,7 +273,7 @@
 // element itself (inline background). Hide the checkerboard ::before overlay so
 // it isn't covered, and drop the ::after solid-color layer (gradients aren't a
 // background-color).
-.bte-field-color-background.bte-field-gradient .bte-color-preview {
+.bte-field-color-background .bte-color-preview[style^='background:'] {
     background-size: cover;
 
     &::before,
