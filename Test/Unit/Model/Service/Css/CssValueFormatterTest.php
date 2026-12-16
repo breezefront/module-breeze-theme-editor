@@ -180,12 +180,11 @@ class CssValueFormatterTest extends TestCase
         $this->assertSame('var(--color-test)', $this->formatter->formatColor('var(--color-test)', 'rgb'));
     }
 
-    public function testFormatColorHex8WithRgbFormatEmitsRgba(): void
+    public function testFormatColorHex8WithRgbFormatStaysValidInsideRgb(): void
     {
         // #1979c380 → ~50% opacity
         $result = $this->formatter->formatColor('#1979c380', 'rgb');
-        $this->assertStringStartsWith('rgba(', $result);
-        $this->assertStringContainsString('25, 121, 195', $result);
+        $this->assertSame('25, 121, 195, 0.502', $result);
     }
 
     public function testFormatColorHex8WithHexFormatEmitsHex8(): void
@@ -193,10 +192,10 @@ class CssValueFormatterTest extends TestCase
         $this->assertSame('#1979c380', $this->formatter->formatColor('#1979c380', 'hex'));
     }
 
-    public function testFormatColorHex8FullyOpaqueWithRgbFormatEmitsRgba(): void
+    public function testFormatColorHex8FullyOpaqueWithRgbFormatEmitsAlphaOne(): void
     {
         $result = $this->formatter->formatColor('#1979c3ff', 'rgb');
-        $this->assertStringStartsWith('rgba(', $result);
+        $this->assertSame('25, 121, 195, 1', $result);
     }
 
     public function testFormatColorUnknownValueFallsThrough(): void

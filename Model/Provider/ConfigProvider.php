@@ -209,6 +209,12 @@ class ConfigProvider
     public function getField(int $themeId, string $sectionCode, string $fieldCode): ?array
     {
         $config = $this->getConfigurationWithInheritance($themeId);
+        if ($sectionCode === '_palette') {
+            return $this->findPaletteColor($config['palettes'] ?? [], $fieldCode);
+        }
+        if ($sectionCode === '_font_palette') {
+            return $this->findFontRole($config['font_palettes'] ?? [], $fieldCode);
+        }
         foreach ($config['sections'] ?? [] as $section) {
             if (($section['id'] ?? null) === $sectionCode) {
                 foreach ($section['settings'] ?? [] as $setting) {
@@ -217,6 +223,38 @@ class ConfigProvider
                     }
                 }
                 return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Palette colors are saved under '_palette' with the CSS variable name as the field code.
+     */
+    private function findPaletteColor(array $palettes, string $fieldCode): ?array
+    {
+        foreach ($palettes as $palette) {
+            foreach ($palette['groups'] ?? [] as $group) {
+                foreach ($group['colors'] ?? [] as $color) {
+                    if (($color['property'] ?? null) === $fieldCode) {
+                        return ['type' => 'palette_color'] + $color;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Font roles are saved under '_font_palette' with the CSS variable name, minus its leading dashes.
+     */
+    private function findFontRole(array $fontPalettes, string $fieldCode): ?array
+    {
+        foreach ($fontPalettes as $palette) {
+            foreach ($palette['fonts'] ?? [] as $role) {
+                if (isset($role['property']) && ltrim($role['property'], '-') === $fieldCode) {
+                    return ['type' => 'font_picker'] + $role;
+                }
             }
         }
         return null;

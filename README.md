@@ -267,6 +267,8 @@ The Theme Editor supports both RGB and HEX color formats to ensure compatibility
 
 **Usage:** `background: rgb(var(--primary-color))`
 
+A semi-transparent color adds a fourth component: `--primary-color: 25, 121, 195, 0.502`. It stays valid inside `rgb(var(--primary-color))`, but not inside `rgba(var(--primary-color), 0.5)`.
+
 ### HEX Format (Breeze 3.0)
 
 ```json

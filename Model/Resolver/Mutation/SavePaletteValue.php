@@ -79,7 +79,7 @@ class SavePaletteValue extends AbstractMutationResolver
         if (!$hexValue) {
             return [
                 'success' => false,
-                'message' => __('Invalid color format. Expected HEX (e.g., "#1979c3") or RGB (e.g., "25, 121, 195")'),
+                'message' => __('Invalid color format. Expected HEX (e.g., "#1979c3" or "#1979c380"), RGB (e.g., "25, 121, 195") or oklch() color'),
                 'affectedFields' => 0,
                 'values' => []
             ];
@@ -133,6 +133,7 @@ class SavePaletteValue extends AbstractMutationResolver
      * 
      * Accepts:
      * - HEX format: "#1979c3" or "1979c3" → "#1979c3"
+     * - HEX format with alpha: "#1979c380" → "#1979c380"
      * - RGB format: "25, 121, 195" → "#1979c3" (auto-converted for backward compatibility)
      * - oklch() format: "oklch(53% 0.15 150)" → kept as-is (exact CSS color)
      *
@@ -144,7 +145,7 @@ class SavePaletteValue extends AbstractMutationResolver
         $value = trim($value);
         
         // Check if HEX format (primary format)
-        if (preg_match('/^#?[0-9a-fA-F]{3}$|^#?[0-9a-fA-F]{6}$/', $value)) {
+        if (ColorConverter::isHex($value)) {
             // Use ColorConverter to normalize HEX
             return ColorConverter::normalizeHex($value);
         }

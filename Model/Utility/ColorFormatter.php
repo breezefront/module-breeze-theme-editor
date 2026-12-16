@@ -45,7 +45,7 @@ class ColorFormatter
      * 
      * Examples:
      * - formatColorValue("#000000", "rgb") → "0, 0, 0"
-     * - formatColorValue("#1979c380", "rgb") → "rgba(25, 121, 195, 0.502)" (hex8 with alpha)
+     * - formatColorValue("#1979c380", "rgb") → "25, 121, 195, 0.502" (hex8 with alpha)
      * - formatColorValue("107, 33, 168", "hex") → "#6b21a8"
      * - formatColorValue("--color-brand-primary", "rgb") → "--color-brand-primary" (preserved)
      * - formatColorValue("#FFF", "rgb") → "255, 255, 255" (normalized and converted)
@@ -126,7 +126,7 @@ class ColorFormatter
         // Convert based on desired format
         try {
             if ($format === 'rgb' && $isHex) {
-                // HEX8 → rgba(r, g, b, a) conversion (preserves alpha channel)
+                // HEX8 → r, g, b, a conversion (preserves alpha channel)
                 $rgba = $this->colorConverter::hex8ToRgba($value);
                 if ($rgba !== null) {
                     return $rgba;

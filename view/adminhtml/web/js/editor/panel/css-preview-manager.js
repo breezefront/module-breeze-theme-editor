@@ -147,7 +147,7 @@ define([
 
                 // Update RGB version so fields with format:rgb can reference
                 // var(--color-brand-primary-rgb)
-                var rgbValue = ColorUtils.hexToRgb(hexValue);
+                var rgbValue = self._toRgbFormat(hexValue);
                 self.setVariable(cssVar + '-rgb', rgbValue, 'color', { format: 'rgb' });
 
                 // Update color fields that reference this palette color
@@ -272,7 +272,7 @@ define([
                         }
                         var rgbVar = value + '-rgb';
                         if (!changes[rgbVar]) {
-                            changes[rgbVar] = { value: ColorUtils.hexToRgb(hex), selector: ':root' };
+                            changes[rgbVar] = { value: this._toRgbFormat(hex), selector: ':root' };
                         }
                         // Track what was injected so cleanup can remove it later
                         _fieldPaletteVars[varName] = [value, rgbVar];
@@ -377,6 +377,22 @@ define([
         },
 
         /**
+         * Convert HEX, RGB or oklch() to "r, g, b", or "r, g, b, a" when it has alpha
+         *
+         * @param {String} value
+         * @returns {String}
+         */
+        _toRgbFormat: function(value) {
+            var hex = value;
+            if (ColorUtils.isRgbColor(value)) {
+                hex = ColorUtils.rgbToHex(value);
+            } else if (ColorUtils.isOklchColor(value)) {
+                hex = ColorUtils.oklchToHex(value);
+            }
+            return ColorUtils.hex8ToRgba(hex) || ColorUtils.hexToRgb(hex);
+        },
+
+        /**
          * Format color value with auto-detection support
          * Matches backend CssGenerator::formatColor() logic
          * 
@@ -427,21 +443,10 @@ define([
             // Apply requested format
             if (format === 'rgb') {
                 // Breeze 2.0: Output RGB format (255, 255, 255)
-                if (ColorUtils.isHexColor(value)) {
-                    // HEX8 (#rrggbbaa) → rgba(r, g, b, a) to preserve alpha channel
-                    var rgba = ColorUtils.hex8ToRgba(value);
-                    if (rgba !== null) {
-                        return rgba;
-                    }
-                    return ColorUtils.hexToRgb(value);  // #ffffff → 255, 255, 255
-                }
-                if (ColorUtils.isRgbColor(value)) {
-                    // Normalize: "rgb(255, 0, 0)" → "255, 0, 0"
-                    return ColorUtils.hexToRgb(value);  // hexToRgb handles rgb() wrapper
-                }
-                if (ColorUtils.isOklchColor(value)) {
-                    var oklchHex = ColorUtils.oklchToHex(value);
-                    return ColorUtils.hex8ToRgba(oklchHex) || ColorUtils.hexToRgb(oklchHex);
+                if (ColorUtils.isHexColor(value) ||
+                        ColorUtils.isRgbColor(value) ||
+                        ColorUtils.isOklchColor(value)) {
+                    return this._toRgbFormat(value);
                 }
             } else {
                 // Breeze 3.0: Output HEX format (#ffffff or #rrggbbaa)
@@ -638,11 +643,21 @@ define([
                 }
                 
                 var fieldType = $field.data('type');
+                var isColorField = fieldType === 'color' || fieldType === 'color_background';
                 var displayValue = value;
 
-                
+                // Fields in RGB format reference the palette as var(--color-x-rgb)
+                if (isColorField && typeof value === 'string') {
+                    value = value.replace(/^var\((--.+)-rgb\)$/, function (match, paletteVar) {
+                        return PaletteManager.getColor(paletteVar) ? 'var(' + paletteVar + ')' : match;
+                    });
+                    displayValue = value;
+                }
+
                 // Convert value back to field format
-                if (fieldType === 'color') {
+                if (fieldType === 'color_background' && ColorUtils.isRgbColor(value)) {
+                    displayValue = ColorUtils.rgbToHex(value);
+                } else if (fieldType === 'color') {
                     // Palette reference stored as var(--color-x) in CSS changes,
                     // but the color input must show the resolved HEX value.
                     // data-palette-ref on the input element already holds the raw ref.
@@ -736,6 +751,9 @@ define([
                         var stateValue = value;
                         if (typeof stateValue === 'string' && /^var\(--/.test(stateValue)) {
                             stateValue = stateValue.replace(/^var\((.+)\)$/, '$1');
+                        } else if (isColorField && ColorUtils.isRgbColor(value)) {
+                            // The server accepts HEX only
+                            stateValue = displayValue;
                         }
 
                         // Update PanelState to mark field as changed

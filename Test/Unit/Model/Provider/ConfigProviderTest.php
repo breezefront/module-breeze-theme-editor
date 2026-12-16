@@ -362,6 +362,30 @@ class ConfigProviderTest extends TestCase
         $this->assertNull($this->configProvider->getField(20, 'typography', 'missing'));
     }
 
+    public function testGetFieldFindsPaletteColorsAndFontRoles(): void
+    {
+        $this->seedInheritedConfig(20, [
+            'palettes' => ['default' => ['groups' => ['brand' => ['colors' => [
+                ['id' => 'legacy', 'css_var' => '--color-legacy', 'default' => '#111111'],
+                ['id' => 'primary', 'property' => '--color-brand', 'default' => '#000000'],
+            ]]]]],
+            'font_palettes' => ['default' => ['fonts' => [
+                ['id' => 'primary', 'property' => '--primary-font', 'default' => 'Arial'],
+            ]]],
+        ]);
+
+        $color = $this->configProvider->getField(20, '_palette', '--color-brand');
+        $this->assertSame('palette_color', $color['type']);
+        $this->assertSame('#000000', $color['default']);
+
+        $role = $this->configProvider->getField(20, '_font_palette', 'primary-font');
+        $this->assertSame('font_picker', $role['type']);
+        $this->assertSame('Arial', $role['default']);
+
+        $this->assertNull($this->configProvider->getField(20, '_palette', '--color-missing'));
+        $this->assertNull($this->configProvider->getField(20, '_font_palette', 'missing-font'));
+    }
+
     private function seedInheritedConfig(int $themeId, array $config): void
     {
         $property = new \ReflectionProperty(ConfigProvider::class, 'configCache');

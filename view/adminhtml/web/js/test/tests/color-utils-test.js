@@ -99,13 +99,13 @@ define([
         },
         
         /**
-         * Test 5: rgbToHex - rgba() wrapper format (strip alpha)
+         * Test 5: rgbToHex - rgba() wrapper format (keep alpha)
          */
         'should convert rgba() wrapper format to HEX': function() {
             this.assertEquals(
                 ColorUtils.rgbToHex('rgba(228, 2, 2, 0.5)'), 
-                '#e40202', 
-                'Should handle rgba() and strip alpha channel'
+                '#e4020280', 
+                'Should handle rgba() and keep alpha channel'
             );
             
             this.assertEquals(
@@ -116,7 +116,7 @@ define([
             
             this.assertEquals(
                 ColorUtils.rgbToHex('rgba(0, 0, 0, 0)'), 
-                '#000000', 
+                '#00000000', 
                 'Should handle rgba() with zero opacity'
             );
         },

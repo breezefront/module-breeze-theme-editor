@@ -105,7 +105,7 @@ class CssValueFormatter
         if ($format === 'rgb') {
             // Breeze 2.0: output RGB format
             if (ColorConverter::isHex($value)) {
-                // HEX8 (#rrggbbaa) → rgba(r, g, b, a) to preserve alpha channel
+                // HEX8 (#rrggbbaa) → r, g, b, a to preserve alpha channel
                 $rgba = ColorConverter::hex8ToRgba($value);
                 if ($rgba !== null) {
                     return $rgba;

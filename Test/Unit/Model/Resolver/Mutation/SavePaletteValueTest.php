@@ -203,6 +203,45 @@ class SavePaletteValueTest extends TestCase
         $this->assertTrue($result['success']);
     }
 
+    public function testSuccessfulSaveWithHexColorWithAlpha(): void
+    {
+        $args = [
+            'input' => [
+                'scope' => ['type' => 'stores', 'scopeId' => 1],
+                'themeId' => 10,
+                'property' => '--color-accent',
+                'value' => '#F7ACAC63'
+            ]
+        ];
+
+        $valueMock = $this->createMock(ValueInterface::class);
+        $this->valueRepositoryMock->method('create')->willReturn($valueMock);
+
+        $valueMock->expects($this->once())->method('setValue')->with('#f7acac63');
+        $valueMock->method('setThemeId')->willReturn($valueMock);
+        $valueMock->method('setStoreId')->willReturn($valueMock);
+        $valueMock->method('setStatusId')->willReturn($valueMock);
+        $valueMock->method('setSectionCode')->willReturn($valueMock);
+        $valueMock->method('setSettingCode')->willReturn($valueMock);
+        $valueMock->method('setUserId')->willReturn($valueMock);
+
+        $this->userResolverMock->method('getCurrentUserId')
+            ->with($this->contextMock)
+            ->willReturn(5);
+        $this->valueRepositoryMock->method('saveMultiple');
+        $this->paletteResolverMock->method('getFieldsUsingColor')->willReturn([]);
+
+        $result = $this->savePaletteValueResolver->resolve(
+            $this->fieldMock,
+            $this->contextMock,
+            $this->resolveInfoMock,
+            null,
+            $args
+        );
+
+        $this->assertTrue($result['success']);
+    }
+
     /**
      * Test 4: Successful save with RGB color (legacy format, auto-converted)
      */

@@ -1272,9 +1272,9 @@ class CssGeneratorTest extends TestCase
     }
 
     /**
-     * Test 24: HEX8 with format='rgb' should emit rgba(r, g, b, a) in CSS
+     * Test 24: HEX8 with format='rgb' should emit r, g, b, a in CSS
      */
-    public function testHex8WithRgbFormatEmitsRgbaInCss(): void
+    public function testHex8WithRgbFormatKeepsAlphaInCss(): void
     {
         $this->statusProviderMock->method('getStatusId')->willReturn(1);
 
@@ -1306,9 +1306,9 @@ class CssGeneratorTest extends TestCase
         $css = $this->cssGenerator->generate(1, $this->scope, 'PUBLISHED');
 
         $this->assertStringContainsString(
-            '--overlay-color: rgba(25, 121, 195, 0.502);',
+            '--overlay-color: 25, 121, 195, 0.502;',
             $css,
-            'HEX8 with format=rgb should produce rgba() with correct alpha'
+            'HEX8 with format=rgb should keep the alpha'
         );
     }
 
@@ -1353,9 +1353,9 @@ class CssGeneratorTest extends TestCase
     }
 
     /**
-     * Test 26: Fully opaque HEX8 (#rrggbbff) with format='rgb' emits rgba() with alpha=1
+     * Test 26: Fully opaque HEX8 (#rrggbbff) with format='rgb' emits alpha=1
      */
-    public function testFullyOpaqueHex8WithRgbFormatEmitsRgbaAlphaOne(): void
+    public function testFullyOpaqueHex8WithRgbFormatEmitsAlphaOne(): void
     {
         $this->statusProviderMock->method('getStatusId')->willReturn(1);
 
@@ -1387,9 +1387,9 @@ class CssGeneratorTest extends TestCase
         $css = $this->cssGenerator->generate(1, $this->scope, 'PUBLISHED');
 
         $this->assertStringContainsString(
-            '--brand-color: rgba(25, 121, 195, 1);',
+            '--brand-color: 25, 121, 195, 1;',
             $css,
-            'Fully opaque HEX8 with format=rgb should emit rgba() with alpha=1'
+            'Fully opaque HEX8 with format=rgb should emit alpha=1'
         );
     }
 

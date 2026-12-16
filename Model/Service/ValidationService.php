@@ -75,6 +75,8 @@ class ValidationService
         switch ($type) {
             case 'color':
                 return $this->validateColor($value);
+            case 'palette_color':
+                return $this->validatePaletteColor($value);
             case 'color_background':
                 return $this->validateColorBackground($value);
             case 'number':
@@ -115,17 +117,37 @@ class ValidationService
      * - HEX "#rrggbb" or HEX with alpha "#rrggbbaa" (theme defaults use both)
      * - oklch() colors
      * - Palette references, e.g. "--color-brand-primary" (picked from the palette swatches)
+     *   or the stored form "var(--color-brand-primary)"
      */
     private function validateColor(string $value): ?string
     {
         if (preg_match('/^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/', $value)
             || ColorConverter::isOklch($value)
-            || CssSafety::isValidCssVariableName($value)
+            || $this->isCssVariableReference($value)
         ) {
             return null;
         }
 
         return 'Invalid color format. Expected HEX color (e.g. #FF0000 or #FF000080), oklch() color or palette reference';
+    }
+
+    /**
+     * Stores upgraded from older versions still hold palette colors as "r, g, b".
+     */
+    private function validatePaletteColor(string $value): ?string
+    {
+        if (preg_match('/^\d{1,3},\s*\d{1,3},\s*\d{1,3}$/', $value)) {
+            return null;
+        }
+
+        return $this->isCssVariableReference($value)
+            ? 'A palette color must not reference another variable'
+            : $this->validateColor($value);
+    }
+
+    private function isCssVariableReference(string $value): bool
+    {
+        return CssSafety::isValidCssVariableName(preg_replace('/^var\((.+)\)$/', '$1', $value));
     }
 
     /**

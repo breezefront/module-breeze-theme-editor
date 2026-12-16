@@ -160,17 +160,19 @@ class ColorConverter
     }
 
     /**
-     * Convert 8-digit HEX color (#rrggbbaa) to rgba() CSS string.
+     * Convert 8-digit HEX color (#rrggbbaa) to "r, g, b, a".
+     *
+     * No rgba() wrapper: themes consume these variables as rgb(var(--x)).
      *
      * Examples:
-     * - "#1979c380" → "rgba(25, 121, 195, 0.502)"
-     * - "#ff000000" → "rgba(255, 0, 0, 0)"
-     * - "#ffffffff" → "rgba(255, 255, 255, 1)"
+     * - "#1979c380" → "25, 121, 195, 0.502"
+     * - "#ff000000" → "255, 0, 0, 0"
+     * - "#ffffffff" → "255, 255, 255, 1"
      *
      * Returns null if the value is not a valid 8-digit HEX.
      *
      * @param string $hex Color string — with or without # prefix, must be 8 hex digits
-     * @return string|null rgba() string or null if not HEX8
+     * @return string|null "r, g, b, a" or null if not HEX8
      */
     public static function hex8ToRgba(string $hex): ?string
     {
@@ -184,7 +186,7 @@ class ColorConverter
         $b = hexdec(substr($body, 4, 2));
         $a = round(hexdec(substr($body, 6, 2)) / 255, 3);
 
-        return "rgba($r, $g, $b, $a)";
+        return "$r, $g, $b, $a";
     }
 
     /**
