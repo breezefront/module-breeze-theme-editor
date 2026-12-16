@@ -1,6 +1,7 @@
 define([
     'jquery',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/color-utils',
+    'Swissup_BreezeThemeEditor/js/editor/utils/core/gradient-utils',
     'Swissup_BreezeThemeEditor/js/editor/utils/dom/preview-bridge',
     'Swissup_BreezeThemeEditor/js/editor/css-manager',
     'Swissup_BreezeThemeEditor/js/editor/utils/browser/storage-helper',
@@ -9,7 +10,7 @@ define([
     'Swissup_BreezeThemeEditor/js/editor/panel/palette-manager',
     'Swissup_BreezeThemeEditor/js/editor/constants',
     'Swissup_BreezeThemeEditor/js/editor/utils/bsync'
-], function ($, ColorUtils, PreviewBridge, CssManager, StorageHelper, Logger, FontPaletteManager, PaletteManager, Constants, Bsync) {
+], function ($, ColorUtils, GradientUtils, PreviewBridge, CssManager, StorageHelper, Logger, FontPaletteManager, PaletteManager, Constants, Bsync) {
     'use strict';
 
     var log = Logger.for('panel/css-preview-manager');
@@ -147,7 +148,7 @@ define([
 
                 // Update RGB version so fields with format:rgb can reference
                 // var(--color-brand-primary-rgb)
-                var rgbValue = ColorUtils.hexToRgb(hexValue);
+                var rgbValue = self._toRgbFormat(hexValue);
                 self.setVariable(cssVar + '-rgb', rgbValue, 'color', { format: 'rgb' });
 
                 // Update color fields that reference this palette color
@@ -272,7 +273,7 @@ define([
                         }
                         var rgbVar = value + '-rgb';
                         if (!changes[rgbVar]) {
-                            changes[rgbVar] = { value: ColorUtils.hexToRgb(hex), selector: ':root' };
+                            changes[rgbVar] = { value: this._toRgbFormat(hex), selector: ':root' };
                         }
                         // Track what was injected so cleanup can remove it later
                         _fieldPaletteVars[varName] = [value, rgbVar];
@@ -352,6 +353,7 @@ define([
             fieldType = fieldType.toLowerCase();
             switch (fieldType) {
                 case 'color':
+                case 'color_background':
                     return this._formatColorValue(value, fieldData);
                 case 'font_picker':
                     return this._formatFont(value);
@@ -374,6 +376,34 @@ define([
                 default:
                     return String(value);
             }
+        },
+
+        /**
+         * Convert HEX, RGB or oklch() to lowercase HEX, return anything else as is
+         *
+         * @param {String} value
+         * @returns {String}
+         */
+        _toHex: function(value) {
+            if (ColorUtils.isRgbColor(value)) {
+                return ColorUtils.rgbToHex(value);
+            }
+            if (ColorUtils.isOklchColor(value)) {
+                return ColorUtils.oklchToHex(value);
+            }
+            return ColorUtils.isHexColor(value) ? ColorUtils.normalizeHex(value) : value;
+        },
+
+        /**
+         * Convert HEX, RGB or oklch() to "r, g, b", or "r, g, b, a" when it has alpha
+         *
+         * @param {String} value
+         * @returns {String}
+         */
+        _toRgbFormat: function(value) {
+            var hex = this._toHex(value);
+
+            return ColorUtils.hex8ToRgba(hex) || ColorUtils.hexToRgb(hex);
         },
 
         /**
@@ -427,21 +457,10 @@ define([
             // Apply requested format
             if (format === 'rgb') {
                 // Breeze 2.0: Output RGB format (255, 255, 255)
-                if (ColorUtils.isHexColor(value)) {
-                    // HEX8 (#rrggbbaa) → rgba(r, g, b, a) to preserve alpha channel
-                    var rgba = ColorUtils.hex8ToRgba(value);
-                    if (rgba !== null) {
-                        return rgba;
-                    }
-                    return ColorUtils.hexToRgb(value);  // #ffffff → 255, 255, 255
-                }
-                if (ColorUtils.isRgbColor(value)) {
-                    // Normalize: "rgb(255, 0, 0)" → "255, 0, 0"
-                    return ColorUtils.hexToRgb(value);  // hexToRgb handles rgb() wrapper
-                }
-                if (ColorUtils.isOklchColor(value)) {
-                    var oklchHex = ColorUtils.oklchToHex(value);
-                    return ColorUtils.hex8ToRgba(oklchHex) || ColorUtils.hexToRgb(oklchHex);
+                if (ColorUtils.isHexColor(value) ||
+                        ColorUtils.isRgbColor(value) ||
+                        ColorUtils.isOklchColor(value)) {
+                    return this._toRgbFormat(value);
                 }
             } else {
                 // Breeze 3.0: Output HEX format (#ffffff or #rrggbbaa)
@@ -638,11 +657,19 @@ define([
                 }
                 
                 var fieldType = $field.data('type');
+                var isColorField = fieldType === 'color' || fieldType === 'color_background';
                 var displayValue = value;
 
-                
+                // Fields in RGB format reference the palette as var(--color-x-rgb)
+                if (isColorField && typeof value === 'string') {
+                    value = value.replace(/^var\((--.+)-rgb\)$/, function (match, paletteVar) {
+                        return PaletteManager.getColor(paletteVar) ? 'var(' + paletteVar + ')' : match;
+                    });
+                    displayValue = value;
+                }
+
                 // Convert value back to field format
-                if (fieldType === 'color') {
+                if (isColorField) {
                     // Palette reference stored as var(--color-x) in CSS changes,
                     // but the color input must show the resolved HEX value.
                     // data-palette-ref on the input element already holds the raw ref.
@@ -658,12 +685,8 @@ define([
                             // initial render already set the input to the correct hex.
                             displayValue = null;
                         }
-                    } else if (ColorUtils.isRgbColor(value)) {
-                        // Convert RGB back to HEX only if value is in RGB format.
-                        // Values from localStorage may already be in HEX format.
-                        displayValue = ColorUtils.rgbToHex(value);
-                    } else if (ColorUtils.isOklchColor(value)) {
-                        displayValue = ColorUtils.oklchToHex(value);
+                    } else {
+                        displayValue = this._toHex(value);
                     }
                 }
 
@@ -677,19 +700,21 @@ define([
                 
                 // Update field value
                 if (displayValue !== null) {
-                    if (fieldType === 'color') {
+                    if (isColorField) {
                         // Color picker — update both the text input and the preview dot.
-                        // $field[0] is the .bte-color-trigger div (data-type="color"),
+                        // $field[0] is the trigger div (data-type="color"),
                         // not an <input type="color">, so we must use fieldType (data-type)
                         // rather than $field.attr('type') which returns undefined for a div.
                         var $colorWrapper = $field.closest('.bte-field-control');
-                        var $textInput    = $colorWrapper.find('.bte-color-input');
+                        var $textInput    = $colorWrapper.find('.bte-color-input, .bte-cbg-input');
                         var $preview      = $colorWrapper.find('.bte-color-preview');
                         if ($textInput.length) {
                             $textInput.val(displayValue);
                         }
-                        if ($preview.length) {
-                            $preview.css('--preview-color', displayValue);
+                        if (GradientUtils.isGradient(displayValue)) {
+                            $preview.attr('style', 'background: ' + displayValue + ';');
+                        } else {
+                            $preview.attr('style', '--preview-color: ' + displayValue + ';');
                         }
 
                     } else if ($field.attr('type') === 'checkbox') {
@@ -736,6 +761,16 @@ define([
                         var stateValue = value;
                         if (typeof stateValue === 'string' && /^var\(--/.test(stateValue)) {
                             stateValue = stateValue.replace(/^var\((.+)\)$/, '$1');
+                        } else if (isColorField) {
+                            // The draft holds the CSS form of the color: the server rejects RGB
+                            // strings, and the saved value may differ only in notation.
+                            var fieldState = PanelState.getFieldState(sectionCode, fieldCode);
+
+                            if (fieldState && this._toHex(fieldState.savedValue) === this._toHex(value)) {
+                                stateValue = fieldState.savedValue;
+                            } else if (ColorUtils.isRgbColor(value)) {
+                                stateValue = displayValue;
+                            }
                         }
 
                         // Update PanelState to mark field as changed
@@ -798,6 +833,11 @@ define([
                     hexValue = ColorUtils.rgbToHex(hexValue);
                 } else if (ColorUtils.isOklchColor(hexValue)) {
                     hexValue = ColorUtils.oklchToHex(hexValue);
+                }
+
+                // Picking a swatch for a field also puts the palette color itself into the draft
+                if (self._toHex(color.hex || color.value) === self._toHex(hexValue)) {
+                    return;
                 }
 
                 // Update DOM swatch

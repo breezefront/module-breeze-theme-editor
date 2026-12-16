@@ -86,6 +86,7 @@ define([
          * - With spaces: "25, 121, 195" → "#1979c3"
          * - Without spaces: "25,121,195" → "#1979c3"
          * - Extra whitespace: " 25 , 121 , 195 " → "#1979c3"
+         * - With alpha: "rgba(25, 121, 195, 0.5)" → "#1979c380"
          * 
          * @param {String} rgb - RGB format (e.g., "25, 121, 195" or "25,121,195")
          * @returns {String} HEX color (e.g., "#1979c3")
@@ -96,7 +97,7 @@ define([
             }
             
             // Extract numbers using regex (handles any whitespace/format and negatives)
-            var parts = rgb.toString().match(/-?\d+/g);
+            var parts = rgb.toString().match(/-?\d*\.?\d+/g);
             if (!parts || parts.length < 3) {
                 log.warn('ColorUtils.rgbToHex: Invalid RGB format: ' + rgb);
                 return '#000000';
@@ -113,7 +114,10 @@ define([
                 return hex.length === 1 ? '0' + hex : hex;
             };
 
-            return '#' + toHex(r) + toHex(g) + toHex(b);
+            var alpha = parts[3] === undefined ? 1 : parseFloat(parts[3]);
+
+            return '#' + toHex(r) + toHex(g) + toHex(b)
+                + (alpha < 1 ? toHex(Math.round(alpha * 255)) : '');
         },
 
         /**
@@ -224,16 +228,18 @@ define([
         },
 
         /**
-         * Convert 8-digit HEX color (#rrggbbaa) to rgba() CSS string.
+         * Convert 8-digit HEX color (#rrggbbaa) to "r, g, b, a".
+         *
+         * No rgba() wrapper: themes consume these variables as rgb(var(--x)).
          *
          * Examples:
-         * - "#1979c380" → "rgba(25, 121, 195, 0.502)"
-         * - "#ff000000" → "rgba(255, 0, 0, 0)"
+         * - "#1979c380" → "25, 121, 195, 0.502"
+         * - "#ff000000" → "255, 0, 0, 0"
          *
          * Returns null if the string is not a valid 8-digit HEX.
          *
          * @param {String} hex - HEX8 color (e.g., "#1979c380")
-         * @returns {String|null} rgba() string or null if not HEX8
+         * @returns {String|null} "r, g, b, a" or null if not HEX8
          */
         hex8ToRgba: function (hex) {
             var body = (hex || '').replace(/^#/, '');
@@ -244,7 +250,7 @@ define([
             var g = parseInt(body.substring(2, 4), 16);
             var b = parseInt(body.substring(4, 6), 16);
             var a = Math.round(parseInt(body.substring(6, 8), 16) / 255 * 1000) / 1000;
-            return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + a + ')';
+            return r + ', ' + g + ', ' + b + ', ' + a;
         },
 
         /**

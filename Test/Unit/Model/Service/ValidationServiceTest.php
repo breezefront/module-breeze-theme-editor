@@ -143,6 +143,52 @@ class ValidationServiceTest extends TestCase
         $this->assertNotNull($this->service->validateValue(1, 'colors', 'bg', '--bad;color'));
     }
 
+    /**
+     * Values as the editor and the import send them, checked against a real theme config.
+     *
+     * @dataProvider themeConfigValueProvider
+     */
+    public function testValueAgainstThemeConfig(string $section, string $field, string $value, bool $isValid): void
+    {
+        $configProvider = (new \ReflectionClass(ConfigProvider::class))->newInstanceWithoutConstructor();
+        $cache = new \ReflectionProperty(ConfigProvider::class, 'configCache');
+        $cache->setValue($configProvider, ['inherited_1' => [
+            'sections' => [['id' => 'layout', 'settings' => [
+                ['id' => 'page-bg', 'type' => 'color'],
+                ['id' => 'footer-bg', 'type' => 'color_background'],
+            ]]],
+            'palettes' => ['default' => ['groups' => ['brand' => ['colors' => [
+                ['id' => 'primary', 'property' => '--color-brand', 'default' => '#000000'],
+            ]]]]],
+            'font_palettes' => ['default' => ['fonts' => [
+                ['id' => 'primary', 'property' => '--primary-font', 'default' => 'Arial'],
+            ]]],
+        ]]);
+
+        $result = (new ValidationService($configProvider))->validateValue(1, $section, $field, $value);
+
+        $this->assertSame($isValid, $result === null, (string)$result);
+    }
+
+    public static function themeConfigValueProvider(): array
+    {
+        return [
+            'field, alpha' => ['layout', 'page-bg', '#F7ACAC63', true],
+            'background field, alpha' => ['layout', 'footer-bg', '#F7ACAC63', true],
+            'field, palette reference' => ['layout', 'page-bg', '--color-brand', true],
+            'field, wrapped palette reference' => ['layout', 'page-bg', 'var(--color-brand)', true],
+            'field, broken reference' => ['layout', 'page-bg', '--color-brand; color: red', false],
+            'field, rgb' => ['layout', 'page-bg', '25, 121, 195', false],
+            'palette color' => ['_palette', '--color-brand', '#1979c3', true],
+            'palette color, alpha' => ['_palette', '--color-brand', '#1979c380', true],
+            'palette color, legacy rgb' => ['_palette', '--color-brand', '25, 121, 195', true],
+            'palette color, reference to itself' => ['_palette', '--color-brand', '--color-brand', false],
+            'unknown palette color' => ['_palette', '--color-missing', '#1979c3', false],
+            'font role' => ['_font_palette', 'primary-font', 'Arial, sans-serif', true],
+            'unknown font role' => ['_font_palette', 'missing-font', 'Arial', false],
+        ];
+    }
+
     public function testInvalidColorNameReturnsError(): void
     {
         $this->configProvider

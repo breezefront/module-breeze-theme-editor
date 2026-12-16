@@ -46,7 +46,7 @@ define([
                     }
                     var rgbVar = value + '-rgb';
                     if (!changes[rgbVar]) {
-                        changes[rgbVar] = ColorUtils.hexToRgb(hex);
+                        changes[rgbVar] = CssPreviewManager._toRgbFormat(hex);
                     }
                 }
             }

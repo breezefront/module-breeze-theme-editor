@@ -216,6 +216,14 @@ define([
             );
         },
 
+        'rgbToHex() restores what hex8ToRgba() produced': function () {
+            ['#f7acac63', '#1979c380', '#00000000', '#ffffff01'].forEach(function (hex) {
+                this.assertEquals(ColorUtils.rgbToHex(ColorUtils.hex8ToRgba(hex)), hex);
+            }, this);
+            this.assertEquals(ColorUtils.rgbToHex('rgba(25, 121, 195, 1)'), '#1979c3');
+            this.assertEquals(ColorUtils.rgbToHex('25, 121, 195'), '#1979c3');
+        },
+
         'isOklchColor() and oklchToHex() are available': function () {
             this.assertEquals(ColorUtils.isOklchColor('oklch(53% 0.15 150)'), true);
             this.assertEquals(ColorUtils.isOklchColor('#008238'), false);

@@ -216,6 +216,7 @@ class TestRunner extends Template
             'Swissup_BreezeThemeEditor/js/test/tests/toastify-test',
             // SyncFieldsFromChanges F5 Reload Bug Tests (12 tests) — Issues 018 & 019
             'Swissup_BreezeThemeEditor/js/test/tests/sync-fields-from-changes-test',
+            'Swissup_BreezeThemeEditor/js/test/tests/rgb-format-alpha-test',
             // Utils & Toolbar Unit Tests (step 3.3 pre-work)
             // Error Handler Tests (13 tests) - _getErrorMessage + _isCritical
             'Swissup_BreezeThemeEditor/js/test/tests/error-handler-test',

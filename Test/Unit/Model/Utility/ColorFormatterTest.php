@@ -482,55 +482,55 @@ class ColorFormatterTest extends TestCase
      */
 
     /**
-     * Test 17: Should convert hex8 to rgba() when format is rgb
+     * Test 17: Should convert hex8 to r, g, b, a when format is rgb
      */
-    public function testConvertsHex8ToRgbaForRgbFormat(): void
+    public function testKeepsHex8AlphaForRgbFormat(): void
     {
-        // Semi-transparent blue: #1979c380 → rgba(25, 121, 195, 0.502)
+        // Semi-transparent blue: #1979c380 → 25, 121, 195, 0.502
         $this->assertEquals(
-            'rgba(25, 121, 195, 0.502)',
+            '25, 121, 195, 0.502',
             $this->formatter->formatColorValue('#1979c380', 'rgb'),
-            'Should convert hex8 to rgba() preserving alpha'
+            'Should convert hex8 to r, g, b, a preserving alpha'
         );
 
-        // Semi-transparent red: #ff000080 → rgba(255, 0, 0, 0.502)
+        // Semi-transparent red: #ff000080 → 255, 0, 0, 0.502
         $this->assertEquals(
-            'rgba(255, 0, 0, 0.502)',
+            '255, 0, 0, 0.502',
             $this->formatter->formatColorValue('#ff000080', 'rgb'),
-            'Should convert semi-transparent red hex8 to rgba()'
+            'Should convert semi-transparent red hex8 to r, g, b, a'
         );
 
-        // Fully transparent black: #00000000 → rgba(0, 0, 0, 0)
+        // Fully transparent black: #00000000 → 0, 0, 0, 0
         $this->assertEquals(
-            'rgba(0, 0, 0, 0)',
+            '0, 0, 0, 0',
             $this->formatter->formatColorValue('#00000000', 'rgb'),
-            'Should convert fully transparent black hex8 to rgba(0, 0, 0, 0)'
+            'Should convert fully transparent black hex8 to 0, 0, 0, 0'
         );
 
         // Quarter opacity: #1979c340 → alpha = 0x40/255 = 64/255 ≈ 0.251
         $this->assertEquals(
-            'rgba(25, 121, 195, 0.251)',
+            '25, 121, 195, 0.251',
             $this->formatter->formatColorValue('#1979c340', 'rgb'),
-            'Should convert quarter-opacity hex8 to rgba() with correct alpha'
+            'Should convert quarter-opacity hex8 to r, g, b, a with correct alpha'
         );
     }
 
     /**
-     * Test 18: Fully opaque hex8 (#rrggbbff) should be treated as hex8→rgba with alpha=1
+     * Test 18: Fully opaque hex8 (#rrggbbff) should be treated as hex8→r, g, b, a with alpha=1
      * (normalization of #rrggbbff → #rrggbb happens at the JS layer, not PHP)
      */
-    public function testFullyOpaqueHex8ToRgbaHasAlphaOne(): void
+    public function testFullyOpaqueHex8HasAlphaOne(): void
     {
         $this->assertEquals(
-            'rgba(25, 121, 195, 1)',
+            '25, 121, 195, 1',
             $this->formatter->formatColorValue('#1979c3ff', 'rgb'),
-            'Fully opaque hex8 should produce rgba() with alpha=1'
+            'Fully opaque hex8 should have alpha=1'
         );
 
         $this->assertEquals(
-            'rgba(255, 255, 255, 1)',
+            '255, 255, 255, 1',
             $this->formatter->formatColorValue('#ffffffff', 'rgb'),
-            'Fully opaque white hex8 should produce rgba(255, 255, 255, 1)'
+            'Fully opaque white hex8 should produce 255, 255, 255, 1'
         );
     }
 
@@ -570,9 +570,9 @@ class ColorFormatterTest extends TestCase
     {
         $this->assertSame('0, 130, 56', $this->formatter->formatColorValue('oklch(53% 0.15 150)', 'rgb'));
         $this->assertSame(
-            'rgba(0, 0, 0, 0.502)',
+            '0, 0, 0, 0.502',
             $this->formatter->formatColorValue('oklch(0% 0 0 / 50%)', 'rgb'),
-            'Translucent oklch() should become rgba() like hex8 does'
+            'Translucent oklch() should keep alpha like hex8 does'
         );
     }
 }

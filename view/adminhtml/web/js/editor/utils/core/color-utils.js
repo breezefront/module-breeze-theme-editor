@@ -20,6 +20,7 @@ define(['Swissup_BreezeThemeEditor/js/editor/utils/core/logger'], function (Logg
          * - Without spaces: "25,121,195" → "#1979c3"
          * - Extra whitespace: " 25 , 121 , 195 " → "#1979c3"
          * - rgb() wrapper: "rgb(25, 121, 195)" → "#1979c3"
+         * - With alpha: "rgba(25, 121, 195, 0.5)" → "#1979c380"
          * 
          * @param {String} rgb - RGB format (e.g., "25, 121, 195" or "rgb(25, 121, 195)")
          * @returns {String} HEX color (e.g., "#1979c3")
@@ -33,7 +34,7 @@ define(['Swissup_BreezeThemeEditor/js/editor/utils/core/logger'], function (Logg
             var normalized = rgb.toString().trim().replace(/^rgba?\((.+)\)$/i, '$1');
             
             // Extract numbers using regex (handles any whitespace/format)
-            var parts = normalized.match(/-?\d+/g);
+            var parts = normalized.match(/-?\d*\.?\d+/g);
             if (!parts || parts.length < 3) {
                 log.warn('ColorUtils.rgbToHex: Invalid RGB format: ' + rgb);
                 return '#000000';
@@ -50,7 +51,10 @@ define(['Swissup_BreezeThemeEditor/js/editor/utils/core/logger'], function (Logg
                 return hex.length === 1 ? '0' + hex : hex;
             };
 
-            return '#' + toHex(r) + toHex(g) + toHex(b);
+            var alpha = parts[3] === undefined ? 1 : parseFloat(parts[3]);
+
+            return '#' + toHex(r) + toHex(g) + toHex(b)
+                + (alpha < 1 ? toHex(Math.round(alpha * 255)) : '');
         },
 
         /**
