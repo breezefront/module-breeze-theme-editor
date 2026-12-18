@@ -7,15 +7,18 @@ use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\PageCache\Model\Cache\Type as FullPageCache;
 use Psr\Log\LoggerInterface;
+use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\DiscardPublished;
 use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\Publish;
 use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\Rollback;
 use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\SavePaletteValue;
+use Swissup\BreezeThemeEditor\Model\StatusCode;
 
 /**
  * Invalidate cache after successful mutation.
  *
- * - SaveValues (draft save): invalidates block cache only
- * - Publish / Rollback:      invalidates block cache + Full Page Cache
+ * - Any mutation:                         invalidates block cache
+ * - Changes to published values:          also invalidates Full Page Cache
+ *   (Publish, Rollback, SavePaletteValue, DiscardPublished, or input status PUBLISHED)
  *
  * Registered in etc/graphql/di.xml (GraphQL area, not frontend).
  */
@@ -28,17 +31,32 @@ class InvalidateCacheAfterMutation
         private FullPageCache $fullPageCache
     ) {}
 
-    public function afterResolve(object $subject, $result)
-    {
+    /**
+     * @param object $subject
+     * @param mixed $result
+     * @param mixed $field
+     * @param mixed $context
+     * @param mixed $info
+     * @param array|null $value
+     * @param array|null $args
+     * @return mixed
+     */
+    public function afterResolve(
+        object $subject,
+        $result,
+        $field = null,
+        $context = null,
+        $info = null,
+        ?array $value = null,
+        ?array $args = null
+    ) {
         if (!$this->isSuccessful($result)) {
             return $result;
         }
 
         $this->invalidateBlockCache();
 
-        if ($subject instanceof Publish
-            || $subject instanceof Rollback
-            || $subject instanceof SavePaletteValue) {
+        if ($this->changesPublishedValues($subject, $args)) {
             $this->invalidateFpc();
         }
 
@@ -47,6 +65,15 @@ class InvalidateCacheAfterMutation
         ]);
 
         return $result;
+    }
+
+    private function changesPublishedValues(object $subject, ?array $args): bool
+    {
+        return $subject instanceof Publish
+            || $subject instanceof Rollback
+            || $subject instanceof SavePaletteValue
+            || $subject instanceof DiscardPublished
+            || ($args['input']['status'] ?? null) === StatusCode::PUBLISHED;
     }
 
     private function isSuccessful($result): bool

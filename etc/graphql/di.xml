@@ -72,4 +72,38 @@
                 type="Swissup\BreezeThemeEditor\Plugin\Mutation\InvalidateCacheAfterMutation"
                 sortOrder="100"/>
     </type>
+
+    <!-- Invalidate block cache + FPC after the published values are discarded -->
+    <type name="Swissup\BreezeThemeEditor\Model\Resolver\Mutation\DiscardPublished">
+        <plugin name="swissup_bte_invalidate_cache_after_discard_published"
+                type="Swissup\BreezeThemeEditor\Plugin\Mutation\InvalidateCacheAfterMutation"
+                sortOrder="100"/>
+    </type>
+
+    <!-- These write to the status given in input: block cache always, FPC when it is PUBLISHED -->
+    <type name="Swissup\BreezeThemeEditor\Model\Resolver\Mutation\SaveValue">
+        <plugin name="swissup_bte_invalidate_cache_after_save_value"
+                type="Swissup\BreezeThemeEditor\Plugin\Mutation\InvalidateCacheAfterMutation"
+                sortOrder="100"/>
+    </type>
+    <type name="Swissup\BreezeThemeEditor\Model\Resolver\Mutation\ApplyPreset">
+        <plugin name="swissup_bte_invalidate_cache_after_apply_preset"
+                type="Swissup\BreezeThemeEditor\Plugin\Mutation\InvalidateCacheAfterMutation"
+                sortOrder="100"/>
+    </type>
+    <type name="Swissup\BreezeThemeEditor\Model\Resolver\Mutation\ResetToDefaults">
+        <plugin name="swissup_bte_invalidate_cache_after_reset_to_defaults"
+                type="Swissup\BreezeThemeEditor\Plugin\Mutation\InvalidateCacheAfterMutation"
+                sortOrder="100"/>
+    </type>
+    <type name="Swissup\BreezeThemeEditor\Model\Resolver\Mutation\CopyFromStore">
+        <plugin name="swissup_bte_invalidate_cache_after_copy_from_store"
+                type="Swissup\BreezeThemeEditor\Plugin\Mutation\InvalidateCacheAfterMutation"
+                sortOrder="100"/>
+    </type>
+    <type name="Swissup\BreezeThemeEditor\Model\Resolver\Mutation\ImportSettings">
+        <plugin name="swissup_bte_invalidate_cache_after_import_settings"
+                type="Swissup\BreezeThemeEditor\Plugin\Mutation\InvalidateCacheAfterMutation"
+                sortOrder="100"/>
+    </type>
 </config>

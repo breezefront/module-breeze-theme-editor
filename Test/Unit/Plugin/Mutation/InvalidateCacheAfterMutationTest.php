@@ -9,6 +9,9 @@ use Magento\PageCache\Model\Cache\Type as FullPageCache;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\ApplyPreset;
+use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\CopyFromStore;
+use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\DiscardPublished;
 use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\Publish;
 use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\Rollback;
 use Swissup\BreezeThemeEditor\Model\Resolver\Mutation\SavePaletteValue;
@@ -121,6 +124,41 @@ class InvalidateCacheAfterMutationTest extends TestCase
         $this->cacheTypeList->expects($this->once())->method('cleanType')->with('full_page');
 
         $this->plugin->afterResolve($subject, ['success' => true]);
+    }
+
+    public function testDiscardPublishedSuccessInvalidatesBlockCacheAndFpc(): void
+    {
+        $subject = $this->createMock(DiscardPublished::class);
+
+        $this->cache->expects($this->once())->method('clean')->with(['bte_theme_variables']);
+        $this->fullPageCache->expects($this->once())->method('clean');
+        $this->cacheTypeList->expects($this->once())->method('cleanType')->with('full_page');
+
+        $this->plugin->afterResolve($subject, ['success' => true]);
+    }
+
+    public function testPublishedStatusInputInvalidatesBlockCacheAndFpc(): void
+    {
+        $subject = $this->createMock(CopyFromStore::class);
+        $args    = ['input' => ['status' => 'PUBLISHED']];
+
+        $this->cache->expects($this->once())->method('clean')->with(['bte_theme_variables']);
+        $this->fullPageCache->expects($this->once())->method('clean');
+        $this->cacheTypeList->expects($this->once())->method('cleanType')->with('full_page');
+
+        $this->plugin->afterResolve($subject, ['success' => true], null, null, null, null, $args);
+    }
+
+    public function testDraftStatusInputInvalidatesBlockCacheOnly(): void
+    {
+        $subject = $this->createMock(ApplyPreset::class);
+        $args    = ['input' => ['status' => 'DRAFT']];
+
+        $this->cache->expects($this->once())->method('clean')->with(['bte_theme_variables']);
+        $this->fullPageCache->expects($this->never())->method('clean');
+        $this->cacheTypeList->expects($this->never())->method('cleanType');
+
+        $this->plugin->afterResolve($subject, ['success' => true], null, null, null, null, $args);
     }
 
     // =========================================================================
